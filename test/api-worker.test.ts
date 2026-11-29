@@ -1,11 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { accessJwksFetch, createMemoryD1, forgeAccessJwt, resetRateLimitForTests } from '@rexezuge/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MailMeowWorker } from '@/workers/MailMeowWorker';
 import type { AccountIdentity } from '@mail-meow/shared/model';
 
 /**
- * Route tests drive the real assembled Hono app, so registration, the auth
- * middleware, request validation, and error mapping are all exercised together
- * rather than mocked away.
+ * The deployed worker (`MailMeowWorker`) end to end through `createApiApp`, with
+ * real RS256-signed Access tokens and the services behind the routes mocked.
+ *
+ * What this pins is the HTTP boundary: Access authentication, the CSRF and content
+ * guards on `/user/*` (a mutation with no `Origin` is rejected), the body ceiling,
+ * contract validation and error mapping, and that the delivery endpoints and the
+ * OAuth2 callback, which are not browser calls, still work with no `Origin` and no
+ * Access session.
  */
 
 const hoisted = vi.hoisted(() => ({
@@ -27,8 +33,6 @@ const hoisted = vi.hoisted(() => ({
   triggerTask: vi.fn(),
   sendEmailForApplication: vi.fn(),
   publishForApplication: vi.fn(),
-  authenticatedEmail: 'me@example.com',
-  getAuthenticatedUserEmail: vi.fn(),
 }));
 
 /**
@@ -135,11 +139,18 @@ const APPLICATION = {
   updatedAt: 2,
 };
 
+const TEAM = 'https://team.example.com';
+const AUD = 'aud-123';
+const ORIGIN = 'https://app.example.com';
+
+const db = createMemoryD1();
 const ENV = {
-  DB: {},
+  DB: Object.assign(db.asD1<D1Database>(), { withSession: () => Object.assign(db.asD1(), { getBookmark: () => 'bm-1' }) }),
   AES_ENCRYPTION_KEY_SECRET: { get: async () => 'k' },
   OAUTH2_TOKEN_CACHE: {},
   OAUTH2_TOKEN_REFRESHERS: {},
+  TEAM_DOMAIN: TEAM,
+  POLICY_AUD: AUD,
   MAX_APPLICATIONS_PER_USER: '99',
   MAX_API_KEYS_PER_APPLICATION: '5',
   DEFAULT_API_KEY_EXPIRY_DAYS: '365',
@@ -151,34 +162,40 @@ const ENV = {
   OAUTH2_TOKEN_REFRESH_BATCH_SIZE: '25',
   BACKGROUND_TASK_RUN_RETENTION_DAYS: '30',
   CRON_TASKS: {},
-  OAUTH2_TOKEN_REFRESHERS_DO: {},
-  /**
-   * The dev bypass, which is now an explicit allow-list rather than the mere
-   * presence of a var: `authenticateAccess` takes `bypassAllowed` *and* the
-   * address, so setting one without the other no longer silently disables
-   * Access. This exercises that real path rather than mocking the authenticator
-   * out — the middleware is part of what these tests are asserting.
-   */
-  DEV_AUTH_EMAIL: hoisted.authenticatedEmail,
 } as unknown as Env;
 
 const worker = new MailMeowWorker();
 
-function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const url = new URL(path, 'https://example.com');
-  return (worker as unknown as { app: { fetch(r: Request, e: unknown, c: unknown): Promise<Response> } }).app.fetch(
-    new Request(url, init),
-    ENV,
-    { waitUntil: vi.fn() } as unknown as ExecutionContext,
-  );
+interface CallInit extends RequestInit {
+  /** Whether to attach a real signed Access token. Default: yes, for `/user/*` only. */
+  signedIn?: boolean;
 }
 
-function json(body: unknown): RequestInit {
-  return { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } };
+async function call(path: string, init: CallInit = {}): Promise<Response> {
+  const url = new URL(path, ORIGIN);
+  const { signedIn = url.pathname.startsWith('/user'), ...rest } = init;
+  const headers = new Headers(rest.headers);
+  if (signedIn) {
+    headers.set(
+      'cf-access-jwt-assertion',
+      await forgeAccessJwt({ email: 'me@example.com', aud: AUD, teamDomain: TEAM, emailVerified: true }),
+    );
+  }
+  return worker.fetch(new Request(url, { ...rest, headers }), ENV, {
+    waitUntil: vi.fn(),
+    passThroughOnException: vi.fn(),
+  } as unknown as ExecutionContext);
+}
+
+/** A same-origin JSON mutation, which is what the SPA sends. `/api/*` callers send no Origin. */
+function json(body: unknown, method = 'POST', origin: string | null = ORIGIN): RequestInit {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (origin) headers.Origin = origin;
+  return { method, body: JSON.stringify(body), headers };
 }
 
 async function callJson(path: string, body: unknown, method = 'POST'): Promise<{ status: number; body: unknown }> {
-  const response = await call(path, { method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  const response = await call(path, json(body, method, path.startsWith('/user') ? ORIGIN : null));
   return { status: response.status, body: await response.json() };
 }
 
@@ -186,9 +203,13 @@ beforeEach(() => {
   // resetAllMocks, not clearAllMocks: the latter keeps implementations, so a
   // mockRejectedValue from one test would leak into the next.
   vi.resetAllMocks();
+  vi.stubGlobal('fetch', accessJwksFetch(TEAM));
+  resetRateLimitForTests();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
   // Restated here because resetAllMocks also clears the implementations of the
   // mocks declared inside vi.mock factories.
-  hoisted.getAuthenticatedUserEmail.mockResolvedValue(hoisted.authenticatedEmail);
   hoisted.resolveApplication.mockResolvedValue(APPLICATION);
   hoisted.listApplications.mockResolvedValue([APPLICATION]);
   hoisted.getPreferredLanguage.mockResolvedValue('en');
@@ -212,6 +233,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('redirects and SPA fallback', () => {
   it('redirects the root to the user console', async () => {
     const response = await call('/');
@@ -229,10 +254,18 @@ describe('redirects and SPA fallback', () => {
     expect(response.status).toBe(404);
   });
 
-  it('answers a CORS preflight for the user routes', async () => {
-    const response = await call('/user/me', { method: 'OPTIONS' });
-    expect(response.status).toBe(204);
-    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  it('serves the shell only behind Access, and 404s elsewhere', async () => {
+    expect((await call('/user/anything', { signedIn: false })).status).toBe(401);
+    expect((await call('/user/anything')).status).toBe(200);
+  });
+
+  it('no longer approves a cross-origin preflight', async () => {
+    const preflight = await call('/user/me', { method: 'OPTIONS', headers: { origin: 'https://evil.example' }, signedIn: false });
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('answers a method outside the allow-list with 405', async () => {
+    expect((await call('/user/me', { method: 'PROPFIND' })).status).toBe(405);
   });
 });
 
@@ -254,9 +287,26 @@ describe('GET /user/me', () => {
     });
   });
 
-  it('records the user on every authenticated request', async () => {
-    await call('/user/me');
+  it('records the user on every authenticated request, no-store, with the D1 bookmark round-tripped', async () => {
+    const response = await call('/user/me');
     expect(hoisted.upsertUser).toHaveBeenCalledWith('me@example.com');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('x-d1-bookmark')).toBe('bm-1');
+    expect(response.headers.get('x-request-id')).toBeTruthy();
+  });
+
+  it('rejects a request with no Access token', async () => {
+    const response = await call('/user/me', { signedIn: false });
+    expect(response.status).toBe(401);
+    expect(hoisted.upsertUser).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token whose email is unverified', async () => {
+    const token = await forgeAccessJwt({ email: 'me@example.com', aud: AUD, teamDomain: TEAM, emailVerified: false });
+    const response = await worker.fetch(new Request(`${ORIGIN}/user/me`, { headers: { 'cf-access-jwt-assertion': token } }), ENV, {
+      waitUntil: vi.fn(),
+    } as unknown as ExecutionContext);
+    expect(response.status).toBe(401);
   });
 
   it('passes the resolved account, not the bare address, to the services', async () => {
@@ -266,18 +316,21 @@ describe('GET /user/me', () => {
     expect(hoisted.listApplications).toHaveBeenCalledWith(ACCOUNT);
   });
 
-  it('falls back to an id-less account when the account cannot be resolved', async () => {
-    // A database that has not run migration 0011. The id is empty and the DAOs
-    // match on the address alone, so the request must still succeed.
+  it('fails closed when the account cannot be resolved', async () => {
+    // The kit refuses an empty id: a request that resolves to no account is not
+    // served with an address-only identity.
     hoisted.upsertUser.mockResolvedValue(null);
     const response = await call('/user/applications');
 
-    expect(response.status).toBe(200);
-    expect(hoisted.listApplications).toHaveBeenCalledWith({
-      id: '',
-      email: 'me@example.com',
-      anchorEmail: 'me@example.com',
-    });
+    expect(response.status).toBe(401);
+    expect(hoisted.listApplications).not.toHaveBeenCalled();
+  });
+
+  it('publishes the frozen anchor, not the current address, as the legacy owner key', async () => {
+    hoisted.upsertUser.mockResolvedValue({ id: ACCOUNT.id, email: 'new@example.com', anchorEmail: 'old@example.com' });
+    await call('/user/applications');
+
+    expect(hoisted.listApplications).toHaveBeenCalledWith({ id: ACCOUNT.id, email: 'new@example.com', anchorEmail: 'old@example.com' });
   });
 });
 
@@ -513,5 +566,83 @@ describe('public delivery routes', () => {
 
     expect(status).toBe(200);
     expect(body).toMatchObject({ messageId: 'message-1' });
+  });
+});
+
+describe('request guards', () => {
+  const createBody = { displayName: 'My App', providerId: 'google-gmail', connectionMethod: 'oauth2', clientId: 'a', clientSecret: 'b' };
+
+  it('rejects a /user mutation that carries neither Origin nor Referer', async () => {
+    const response = await call('/user/application', json(createBody, 'POST', null));
+    expect(response.status).toBe(403);
+    expect(hoisted.createApplication).not.toHaveBeenCalled();
+  });
+
+  it('rejects a /user mutation from another origin', async () => {
+    const response = await call('/user/application', json(createBody, 'POST', 'https://evil.example'));
+    expect(response.status).toBe(403);
+    expect(hoisted.createApplication).not.toHaveBeenCalled();
+  });
+
+  it('rejects a DELETE without an Origin too', async () => {
+    const response = await call('/user/application', json({ applicationId: APP_ID }, 'DELETE', null));
+    expect(response.status).toBe(403);
+    expect(hoisted.deleteApplication).not.toHaveBeenCalled();
+  });
+
+  it('accepts a Referer from the same origin in place of Origin', async () => {
+    const init = json(createBody, 'POST', null);
+    const response = await call('/user/application', {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), Referer: `${ORIGIN}/user/` },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('rejects a /user mutation that is not JSON', async () => {
+    const response = await call('/user/application', {
+      method: 'POST',
+      body: 'x=1',
+      headers: { 'Content-Type': 'text/plain', Origin: ORIGIN },
+    });
+    expect(response.status).toBe(415);
+  });
+
+  it('rejects a body over the 1 MiB ceiling', async () => {
+    const response = await call('/user/application', json({ ...createBody, displayName: 'x'.repeat(1_100_000) }));
+    expect(response.status).toBe(413);
+  });
+
+  describe('delivery and callback (not browser calls)', () => {
+    const email = { to: 'recipient@example.com', subject: 'Hi', text: 'x' };
+
+    it('delivers with no Origin and no Access session', async () => {
+      const response = await call('/api/mm_good/email', json(email, 'POST', null));
+      expect(response.status).toBe(200);
+      expect(hoisted.sendEmailForApplication).toHaveBeenCalled();
+    });
+
+    it('still refuses a non-JSON delivery body', async () => {
+      const response = await call('/api/mm_good/email', {
+        method: 'POST',
+        body: JSON.stringify(email),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      });
+      expect(response.status).toBe(415);
+      expect(hoisted.sendEmailForApplication).not.toHaveBeenCalled();
+    });
+
+    it('throttles the public OAuth2 callback per address, and never the delivery endpoints', async () => {
+      let throttled = 0;
+      for (let i = 0; i < 31; i++) {
+        const response = await call(`/api/oauth2/callback/${APP_ID}?error=access_denied`);
+        if (response.status === 429) throttled++;
+      }
+      expect(throttled).toBe(1);
+
+      for (let i = 0; i < 40; i++) {
+        expect((await call('/api/mm_good/email', json(email, 'POST', null))).status).toBe(200);
+      }
+    });
   });
 });

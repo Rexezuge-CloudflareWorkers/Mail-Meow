@@ -24,8 +24,8 @@ describe('findCoverageGaps', () => {
     expect(findCoverageGaps(template, config)).toEqual([
       { field: 'kv_namespaces[].binding', missing: ['OAUTH2_TOKEN_CACHE'] },
       { field: 'durable_objects.bindings[].name', missing: ['CRON_TASKS'] },
-      { field: 'secrets_store_secrets[].binding', missing: ['AES_ENCRYPTION_KEY_SECRET'] },
       { field: 'migrations[].new_sqlite_classes', missing: ['CronTasksWorker'] },
+      { field: 'secrets_store_secrets[].binding', missing: ['AES_ENCRYPTION_KEY_SECRET'] },
       { field: 'vars', missing: ['DEBUG_MODE'] },
     ]);
   });
