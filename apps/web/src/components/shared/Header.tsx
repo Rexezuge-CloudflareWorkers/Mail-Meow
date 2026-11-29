@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CurrentUser, SpaView } from '../../types';
-import { LanguageSelector } from './LanguageSelector';
+import { LanguageSelector } from '@rexezuge/web';
+import { SUPPORTED_LANGUAGES } from '../../i18n';
 
 const VIEWS: SpaView[] = ['mailboxes', 'processing', 'help'];
 
@@ -61,10 +62,12 @@ export default function Header({ user, view, onViewChange, language, onLanguageC
               wrapping <label> around a select that already had an accessible name. */}
           <span className="text-sm text-[#aab4c2]">{t('header.language', 'Language')}</span>
           <LanguageSelector
-            value={language}
+            value={language === 'unknown' ? null : language}
             onChange={onLanguageChange}
             disabled={languageDisabled}
             label={t('header.selectLanguage', 'Select Language')}
+            unknownLabel={t('header.unknownLanguage', 'Unknown')}
+            supported={SUPPORTED_LANGUAGES}
           />
           <div className="text-sm text-[#aab4c2] truncate">{user.email}</div>
         </div>

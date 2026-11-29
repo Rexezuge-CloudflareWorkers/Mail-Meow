@@ -1,13 +1,13 @@
-import { apiGet, apiPost } from '../lib/api';
+import { api } from '../lib/api';
 import type { BackgroundTaskRun } from '../types';
 
-export async function listTaskRuns(params?: {
-  taskType?: string;
-  applicationId?: string;
-}): Promise<{ runs: BackgroundTaskRun[]; nextCursor?: string }> {
-  return apiGet<{ runs: BackgroundTaskRun[]; nextCursor?: string }>('/user/processing/task-runs', params);
+export function listTaskRuns(
+  query: { taskType?: string; applicationId?: string } = {},
+  signal?: AbortSignal,
+): Promise<{ runs: BackgroundTaskRun[]; nextCursor?: string }> {
+  return api.listTaskRuns({ query }, { signal });
 }
 
-export async function runTaskNow(taskType: string, applicationId: string): Promise<{ triggered: boolean }> {
-  return apiPost<{ triggered: boolean }>('/user/processing/run-task', { taskType, applicationId });
+export function runTaskNow(taskType: string, applicationId: string): Promise<{ triggered: boolean }> {
+  return api.runTask({ body: { taskType, applicationId } });
 }

@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
-import type { BackgroundTaskRun } from '../types';
+import { useResource } from '@rexezuge/web';
 import * as procSvc from '../services/processingService';
-import { useAsyncResource } from './useAsyncResource';
 
 /**
  * Cron task-run history, plus the manual refresh trigger.
@@ -14,9 +13,8 @@ import { useAsyncResource } from './useAsyncResource';
 export function useProcessing() {
   const [manualTriggerError, setManualTriggerError] = useState<unknown>(undefined);
   const [isTriggering, setIsTriggering] = useState(false);
-  const runs = useAsyncResource<{ runs: BackgroundTaskRun[] }>(() => procSvc.listTaskRuns());
+  const runs = useResource((signal) => procSvc.listTaskRuns({}, signal), []);
 
-  // `reload` is synchronous: it only bumps a nonce that the effect reacts to.
   const loadTaskRuns = useCallback(() => {
     runs.reload();
   }, [runs]);
