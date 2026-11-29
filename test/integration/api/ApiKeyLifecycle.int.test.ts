@@ -14,7 +14,7 @@ function request(path: string, init: RequestInit = {}): Promise<Response> {
 function json(path: string, method: string, body: unknown): Promise<Response> {
   return request(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
     body: JSON.stringify(body),
   });
 }
@@ -145,17 +145,25 @@ describe('Task run history', () => {
   });
 });
 
-describe('CORS preflight', () => {
+describe('cross-origin access', () => {
   beforeAll(async () => {
     await applyMigrations(env.DB);
   });
 
-  it('advertises the D1 bookmark header so the SPA can read it', async () => {
-    const response = await request('/user/me', { method: 'OPTIONS' });
-    expect(response.status).toBe(204);
-    // The SPA needs to see x-d1-bookmark for read-your-writes to work.
-    expect(response.headers.get('access-control-expose-headers')).toContain('x-d1-bookmark');
-    expect(response.headers.get('access-control-allow-headers')).toContain('cf-access-jwt-assertion');
+  it('does not approve a cross-origin preflight', async () => {
+    // The SPA is same-origin (embedded in the worker or behind the Pages proxy), so
+    // no preflight is ever sent; answering one with `*` only helped other origins.
+    const response = await request('/user/me', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } });
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('rejects a mutation with no Origin or Referer', async () => {
+    const response = await request('/user/application', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ applicationId: '11111111-1111-4111-8111-111111111111' }),
+    });
+    expect(response.status).toBe(403);
   });
 });
 

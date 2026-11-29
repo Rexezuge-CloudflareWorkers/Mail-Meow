@@ -10,6 +10,7 @@ const backendDataSrcPath = fileURLToPath(new URL('../../packages/backend-data/sr
 const backendRuntimeSrcPath = fileURLToPath(new URL('../../packages/backend-runtime/src', import.meta.url));
 const providerClientsSrcPath = fileURLToPath(new URL('../../packages/provider-clients/src', import.meta.url));
 const backendServicesSrcPath = fileURLToPath(new URL('../../packages/backend-services/src', import.meta.url));
+const contractsSrcPath = fileURLToPath(new URL('../../packages/contracts/src', import.meta.url));
 const sharedSrcPath = fileURLToPath(new URL('../../packages/shared/src', import.meta.url));
 
 const migrationsDir = path.resolve(fileURLToPath(new URL('../../migrations', import.meta.url)));
@@ -81,6 +82,7 @@ export default defineConfig({
       { find: '@mail-meow/backend-runtime', replacement: backendRuntimeSrcPath },
       { find: '@mail-meow/backend-services', replacement: backendServicesSrcPath },
       { find: '@mail-meow/provider-clients', replacement: providerClientsSrcPath },
+      { find: '@mail-meow/contracts', replacement: contractsSrcPath },
       { find: '@mail-meow/shared', replacement: sharedSrcPath },
       { find: /^@\//, replacement: `${apiSrcPath}/` },
     ],
