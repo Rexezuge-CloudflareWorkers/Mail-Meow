@@ -30,7 +30,7 @@ interface ScheduledTaskEnv {
 }
 
 /**
- * Mail-Meow's scheduled-task base: the kit's, with three overrides.
+ * Mail-Meow's scheduled-task base: the kit's, bound to this repo's run-record DAO and redactor.
  *
  * The kit's `AbstractScheduledTask` is the converged Template Method — its own
  * header names Mail-Otter's copy, which was converged from this repo's
@@ -85,20 +85,6 @@ abstract class MailMeowScheduledTask<TEnv extends ScheduledTaskEnv = ScheduledTa
   protected override createRunRecorder(): TaskRunRecorder | null {
     const db: D1Queryable | undefined = MailMeowScheduledTask.readDatabase(this.invocationEnv);
     return db === undefined ? null : new BackgroundTaskRunDAO(db);
-  }
-
-  /**
-   * Record the failure, then absorb it.
-   *
-   * `CronTasksWorker` runs a phase with `Promise.all` and answers one verdict for
-   * the whole batch, so letting one task throw would abandon every sibling still
-   * in flight and report the tick as failed for work that had not finished — a
-   * worse record than the task's own failed row, which is written before this
-   * decision is consulted. Recording happens either way; this only changes who
-   * learns about it.
-   */
-  protected override swallowErrors(): boolean {
-    return true;
   }
 
   /**

@@ -18,13 +18,11 @@ import { createMockDb } from '../helpers/mockDb';
 
 describe('worker bases — the unhandled-rejection sink', () => {
   /**
-   * The kit's base hands the caught value to `console.error` verbatim, and says so
-   * in its own header: the default is only safe when nothing in the call path can
-   * carry a secret. Both of these workers sit in front of provider APIs, so both
-   * override the hook. If either override is removed, a provider's
-   * `Authorization: Bearer …` lands in the log verbatim — which is exactly the
-   * case the sanitizer exists for, and the case its `.replaceAll` is a CodeQL
-   * masking barrier for.
+   * The kit's bases report an unhandled rejection through `reportUnhandled`, whose
+   * default logs a static message plus the error's class name and code, never the
+   * message, the stack or the value. Both of these workers sit in front of provider
+   * APIs, so a provider's `Authorization: Bearer ...` must never reach the log: this
+   * pins that the default (no local override any more) keeps it out.
    */
   it('redacts the entrypoint boundary', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -42,8 +40,9 @@ describe('worker bases — the unhandled-rejection sink', () => {
 
     expect(response.status).toBe(500);
     const logged = errorSpy.mock.calls.flat().join(' ');
-    expect(logged).toContain('Bearer [REDACTED]');
+    expect(logged).toContain('Unhandled error in fetch()');
     expect(logged).not.toContain('super.secret.token');
+    expect(logged).not.toContain('Authorization');
     errorSpy.mockRestore();
   });
 

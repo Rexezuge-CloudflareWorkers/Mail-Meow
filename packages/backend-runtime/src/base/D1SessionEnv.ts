@@ -1,68 +1,34 @@
-/**
- * D1 sessions.
- *
- * This lived in `backend-data/utils`, which was the wrong layer and the kit's
- * `no-restricted-imports` boundary said so: `apps/api` needs it to own the
- * `x-d1-bookmark` round-trip, and a rule that bans `apps/api` from reaching
- * `backend-data` values (because the layer's real subject is DAOs) is a rule the
- * entrypoint has to be exempted from — which is how a boundary stops meaning
- * anything.
- *
- * So it moved down to where it belongs. `createD1SessionEnv` calls
- * `env.DB.withSession(...)`; it is a wrapper over a *binding*, not data access.
- * `backend-runtime` is the layer that owns bindings, and being there means every
- * layer may use it — including `apps/api` — without a carve-out.
- */
+import { openSession } from '@rexezuge/d1';
 
 /**
- * The slice of `D1Database` this codebase uses.
+ * Swap a `DB` binding for a session-bound one.
  *
- * Structural rather than `D1Database` itself, because `D1DatabaseSession` and
- * `D1Database` both satisfy it and a session is what a cron task holds. Naming
- * the platform type would make every DAO's constructor reject a session at
- * compile time.
- */
-type D1Queryable = Pick<D1Database, 'prepare' | 'batch'>;
-
-/**
- * An environment whose `DB` binding has been swapped for a session.
+ * `D1Database.withSession` pins every subsequent query to one replica (or to a
+ * bookmark), which is what makes a request's reads and writes see one
+ * consistent snapshot. The API worker's session and its `x-d1-bookmark` header
+ * round-trip are the kit's `createApiApp`; the background workers (a cron task
+ * or a Durable Object is not a request, so there is no bookmark to continue)
+ * open a `first-primary` session through the kit's `openSession` instead.
  *
- * `Omit<TEnv, 'DB'> & { DB: D1DatabaseSession }` rather than a cast, so the
- * returned object is a complete environment — every other binding is carried
- * through, and a caller cannot lose one by accident.
+ * This lives in `backend-runtime` rather than `backend-data` because it wraps a
+ * *binding*, not data access, and so every layer may use it.
+ *
+ * The session type is narrower than `D1Database` — it drops the session-only
+ * methods — so the env is retyped rather than cast, and a `DB` handed to this
+ * function is not usable as a session afterwards.
  */
 type D1SessionEnv<TEnv extends { DB: D1Database }> = Omit<TEnv, 'DB'> & {
   DB: D1DatabaseSession;
 };
 
-/**
- * Open a D1 session for this invocation.
- *
- * A request gets a session so its reads and writes are consistent with each
- * other — a write followed by a read cannot observe a different replica. That is
- * only true if both go through the same session, which is why the API worker
- * round-trips the returned bookmark in the `x-d1-bookmark` response header and
- * sends it back on the next request: a new `env` arrives per request, and the
- * bookmark is what carries the session across.
- *
- * Without that header, a read after a write can miss the write. It fails silently
- * — no error, just a stale read — which is the worst shape a consistency bug can
- * have.
- *
- * `constraintOrBookmark` defaults to `'first-primary'`, the consistency model
- * Cloudflare recommends for most read paths; pass a bookmark to continue an
- * earlier session instead.
- */
-function createD1SessionEnv<TEnv extends { DB: D1Database }>(
-  env: TEnv,
-  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
-  constraintOrBookmark: D1SessionBookmark | D1SessionConstraint = 'first-primary',
-): D1SessionEnv<TEnv> {
+function createD1SessionEnv<TEnv extends { DB: D1Database }>(env: TEnv): D1SessionEnv<TEnv> {
   return {
     ...env,
-    DB: env.DB.withSession(constraintOrBookmark),
+    DB: openSession(env.DB, null),
   };
 }
 
 export { createD1SessionEnv };
-export type { D1Queryable, D1SessionEnv };
+export type { D1SessionEnv };
+// Re-exported rather than re-declared: a session and a database both satisfy it, and it is the type the DAOs take.
+export type { D1Queryable } from '@rexezuge/d1';

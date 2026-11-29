@@ -1,81 +1,39 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeDateCutoffIso, computeUnixCutoffSeconds, DEFAULT_PRUNE_BATCH_SIZE, pruneInBatches } from '@mail-meow/backend-data/utils';
-import { tasksForPhase, CRON_TASK_DEFINITIONS } from '@mail-meow/background/scheduled';
-import { IScheduledTask } from '@mail-meow/background/scheduled';
+import { createTaskRegistry, IScheduledTask } from '@mail-meow/background/scheduled';
 import { AppConfigReader, describeSettings } from '@mail-meow/backend-runtime/config';
 import { LocaleUtil } from '@rexezuge/shared';
 import { ApiKeyUtil } from '@mail-meow/shared/utils';
 import { ErrorSanitizationUtil } from '@rexezuge/shared';
 
-describe('RepositoryHelper pruneInBatches', () => {
-  it('stops on a short batch and reports the backlog as drained', async () => {
-    const deleteBatch = vi.fn().mockResolvedValueOnce(500).mockResolvedValueOnce(500).mockResolvedValueOnce(12);
-
-    const result = await pruneInBatches(deleteBatch, 500);
-
-    expect(result).toEqual({ deleted: 1012, exhausted: true });
-    expect(deleteBatch).toHaveBeenCalledTimes(3);
-  });
-
-  it('stops immediately when there is nothing to delete', async () => {
-    const deleteBatch = vi.fn().mockResolvedValue(0);
-    await expect(pruneInBatches(deleteBatch, 500)).resolves.toEqual({ deleted: 0, exhausted: true });
-    expect(deleteBatch).toHaveBeenCalledOnce();
-  });
-
-  it('stops at the batch cap rather than looping without bound', async () => {
-    // The unbounded version exhausted the CPU budget mid-delete on a large
-    // backlog, leaving the work half done and reported as a failure.
-    const deleteBatch = vi.fn().mockResolvedValue(500);
-
-    const result = await pruneInBatches(deleteBatch, 500, 3);
-
-    expect(deleteBatch).toHaveBeenCalledTimes(3);
-    expect(result).toEqual({ deleted: 1500, exhausted: false });
-  });
-
-  it('has a sane default batch size', () => {
-    expect(DEFAULT_PRUNE_BATCH_SIZE).toBeGreaterThan(0);
-  });
-});
-
-describe('RepositoryHelper cutoffs', () => {
-  const NOW = Date.UTC(2026, 0, 31, 12, 0, 0);
-
-  it('computes a unix cutoff in seconds', () => {
-    expect(computeUnixCutoffSeconds(30, NOW)).toBe(Math.floor(NOW / 1000) - 30 * 86_400);
-  });
-
-  it('computes an ISO date cutoff', () => {
-    expect(computeDateCutoffIso(1, NOW)).toBe('2026-01-30');
-  });
-});
-
 describe('TaskRegistry', () => {
+  const names = (phase: number): string[] =>
+    createTaskRegistry()
+      .tasksForPhase(phase)
+      .map((t) => t.constructor.name);
+
   it('registers the OAuth2 refresh task in phase 1', () => {
-    expect(tasksForPhase(1).map((t) => t.constructor.name)).toContain('OAuth2AccessTokenRefreshTask');
+    expect(names(1)).toContain('OAuth2AccessTokenRefreshTask');
   });
 
   it('registers pruning in phase 2 so it runs after refreshes', () => {
     // Ordering matters: pruning mid-refresh could delete the run being written.
-    expect(tasksForPhase(2).map((t) => t.constructor.name)).toContain('BackgroundTaskRunPruningTask');
+    expect(names(2)).toContain('BackgroundTaskRunPruningTask');
   });
 
   it('only runs phase-1 tasks in phase 1', () => {
-    const names = tasksForPhase(1).map((t) => t.constructor.name);
-    expect(names).not.toContain('BackgroundTaskRunPruningTask');
+    expect(names(1)).not.toContain('BackgroundTaskRunPruningTask');
   });
 
   it('returns an empty list for an unknown phase', () => {
-    expect(tasksForPhase(99)).toEqual([]);
+    expect(names(99)).toEqual([]);
   });
 
-  it('builds a fresh instance per call so tasks cannot share state', () => {
-    expect(tasksForPhase(1)[0]).not.toBe(tasksForPhase(1)[0]);
+  it('builds a fresh registry per call so tasks cannot share state', () => {
+    expect(createTaskRegistry().tasksForPhase(1)[0]).not.toBe(createTaskRegistry().tasksForPhase(1)[0]);
   });
 
-  it('declares a phase for every registered task', () => {
-    expect(CRON_TASK_DEFINITIONS.every((d) => d.phase === 1 || d.phase === 2)).toBe(true);
+  it('runs exactly the phases it declares, in ascending order', () => {
+    expect(createTaskRegistry().phases()).toEqual([1, 2]);
   });
 });
 
@@ -122,9 +80,9 @@ describe('IScheduledTask', () => {
     expect(task.calls).toBe(1);
   });
 
-  it('does not rethrow a task failure', async () => {
-    // A cron tick that throws would be reported as an error response, so the
-    // Durable Object stays up and the next tick still runs.
+  it('rethrows a task failure after recording it, leaving the verdict to the cron Durable Object', async () => {
+    // The Durable Object runs a phase to completion with allSettled, so a throw
+    // cannot abandon a sibling; it is what makes the run report `failed`.
     class Failing extends IScheduledTask<Record<string, never>> {
       protected async handleScheduledTask(): Promise<void> {
         throw new Error('task exploded');
@@ -132,8 +90,7 @@ describe('IScheduledTask', () => {
     }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(new Failing().handle(EVENT, ENV, CTX)).resolves.toBeUndefined();
-    expect(errorSpy).toHaveBeenCalled();
+    await expect(new Failing().handle(EVENT, ENV, CTX)).rejects.toThrow('task exploded');
 
     errorSpy.mockRestore();
   });
@@ -153,7 +110,7 @@ describe('IScheduledTask', () => {
     }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await new FailingTracked().handle(EVENT, ENV, CTX);
+    await expect(new FailingTracked().handle(EVENT, ENV, CTX)).rejects.toThrow('task exploded');
 
     expect(failRun).toHaveBeenCalledWith('run-9', expect.stringContaining('task exploded'));
     errorSpy.mockRestore();
@@ -176,7 +133,7 @@ describe('IScheduledTask', () => {
     }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await new LeakyFailure().handle(EVENT, ENV, CTX);
+    await expect(new LeakyFailure().handle(EVENT, ENV, CTX)).rejects.toThrow();
 
     const [, recorded] = failRun.mock.calls[0] as [string, string];
     expect(recorded).toContain('Bearer [REDACTED]');

@@ -1,15 +1,21 @@
+import { AbstractPruningTask } from '@rexezuge/runtime';
+import type { PruningTarget } from '@rexezuge/runtime';
 import { BackgroundTaskRunDAO } from '@mail-meow/backend-data/dao';
-import type { D1Queryable } from '@mail-meow/backend-runtime/base';
+import { createD1SessionEnv } from '@mail-meow/backend-runtime/base';
 import { AppConfigReader } from '@mail-meow/backend-runtime/config';
-import { AbstractPruningTask } from './AbstractPruningTask';
 
+/**
+ * Prunes the task-run history once a finished run is older than the retention
+ * window. The kit's `BackgroundTaskRunDAO.deleteOlderThan` never deletes a
+ * `running` row, so a stuck run stays visible.
+ */
 class BackgroundTaskRunPruningTask extends AbstractPruningTask<BackgroundTaskRunPruningTaskEnv> {
-  protected getRetentionDays(env: BackgroundTaskRunPruningTaskEnv): number {
+  protected retentionDays(env: BackgroundTaskRunPruningTaskEnv): number {
     return AppConfigReader.fromEnv(env).backgroundTaskRunRetentionDays;
   }
 
-  protected pruneBatch(_env: BackgroundTaskRunPruningTaskEnv, db: D1Queryable, cutoff: number, batchSize: number): Promise<number> {
-    return new BackgroundTaskRunDAO(db).pruneOldRuns(cutoff, batchSize);
+  protected createTarget(env: BackgroundTaskRunPruningTaskEnv): PruningTarget {
+    return new BackgroundTaskRunDAO(createD1SessionEnv(env).DB);
   }
 }
 
