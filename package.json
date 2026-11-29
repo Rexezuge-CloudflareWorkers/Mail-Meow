@@ -3,19 +3,18 @@
   "version": "3.0.0",
   "private": true,
   "scripts": {
-    "postinstall": "node scripts/build/ensure-spa-shell-stub.mjs && pnpm run typegen",
+    "postinstall": "rexezuge spa-shell ensure && pnpm run typegen",
     "build": "pnpm -r build",
     "checks": "pnpm run checks:fast && pnpm run test:coverage && pnpm run test:integration",
-    "checks:fast": "pnpm run typecheck && pnpm run lint && pnpm run check:god-files && pnpm run validate:migrations && pnpm run validate:locales && pnpm run verify:spa-shell",
-    "prettier": "prettier --write .",
-    "prettier:check": "prettier --check .",
-    "typecheck": "pnpm -r typecheck && pnpm run typecheck:scripts",
+    "checks:fast": "pnpm run typecheck && pnpm run lint && pnpm run check:god-files && pnpm run format:check && pnpm run validate:migrations && pnpm run validate:locales && pnpm run verify:spa-shell",
+    "typecheck": "pnpm -r typecheck && pnpm run typecheck:scripts && pnpm run typecheck:functions",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
-    "validate:locales": "python3 apps/web/scripts/validate_locales.py",
-    "verify:spa-shell": "tsx scripts/build/verify-spa-shell.ts",
-    "check:god-files": "node scripts/check-god-files.mjs",
-    "validate:migrations": "tsx scripts/migrations/verify-migrations.ts",
-    "migrations:lock": "tsx scripts/migrations/verify-migrations.ts --write",
+    "typecheck:functions": "tsc -p functions/tsconfig.json --noEmit",
+    "validate:locales": "rexezuge locales validate --base en --call-sites apps/web/src",
+    "verify:spa-shell": "rexezuge spa-shell verify",
+    "check:god-files": "rexezuge god-files --fail-on-hard",
+    "validate:migrations": "rexezuge migrations verify",
+    "migrations:lock": "rexezuge migrations lock",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config test/integration/vitest.config.mts",
@@ -25,7 +24,11 @@
     "typegen": "wrangler types --config ./apps/api/wrangler.template.jsonc --env-interface CloudflareEnv",
     "test:web": "vitest run --config vitest.web.config.mts",
     "test:web:coverage": "vitest run --coverage --config vitest.web.config.mts",
-    "test:all": "pnpm run test:coverage && pnpm run test:integration && pnpm run test:web"
+    "test:all": "pnpm run test:coverage && pnpm run test:integration && pnpm run test:web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare-config": "rexezuge prepare-wrangler",
+    "init-secrets": "rexezuge init-secrets"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",
@@ -68,5 +71,6 @@
     "vitest": "4.1.11",
     "wrangler": "4.161.0"
   },
-  "packageManager": "pnpm@11.2.2"
+  "packageManager": "pnpm@11.2.2",
+  "prettier": "@rexezuge/tooling/prettier"
 }
