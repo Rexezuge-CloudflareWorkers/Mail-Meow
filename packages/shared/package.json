@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@rexezuge/shared": "catalog:",
-    "zod": "4.6.7"
+    "@rexezuge/runtime": "catalog:",
+    "@rexezuge/shared": "catalog:"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

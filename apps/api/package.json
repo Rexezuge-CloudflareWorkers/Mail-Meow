@@ -13,6 +13,7 @@
     "@mail-meow/background": "workspace:*",
     "@mail-meow/contracts": "workspace:*",
     "@mail-meow/shared": "workspace:*",
+    "@rexezuge/d1": "catalog:",
     "@rexezuge/errors": "catalog:",
     "@rexezuge/http": "catalog:",
     "@rexezuge/runtime": "catalog:",
