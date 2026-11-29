@@ -1,6 +1,6 @@
 import type { OAuth2AuthorizationSession, OAuth2AuthorizationSessionInternal } from '@mail-meow/shared/model';
 import { TimestampUtil, UUIDUtil } from '@rexezuge/shared';
-import { BaseDAO } from './BaseDAO';
+import { BaseDAO } from '@rexezuge/d1';
 
 const SESSION_COLUMNS = 'session_id, application_id, state_hash, code_verifier, redirect_uri, created_at, expires_at, consumed_at';
 

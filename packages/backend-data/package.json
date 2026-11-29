@@ -6,9 +6,7 @@
     "./constants": "./src/constants/index.ts",
     "./constants/*": "./src/constants/*.ts",
     "./dao": "./src/dao/index.ts",
-    "./dao/*": "./src/dao/*.ts",
-    "./utils": "./src/utils/index.ts",
-    "./utils/*": "./src/utils/*.ts"
+    "./dao/*": "./src/dao/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -1,7 +1,7 @@
 import { DatabaseError } from '@rexezuge/errors';
 import type { ApplicationApiKeyInternal, ApplicationApiKeyMetadata } from '@mail-meow/shared/model';
 import { TimestampUtil, UUIDUtil } from '@rexezuge/shared';
-import { BaseDAO } from './BaseDAO';
+import { BaseDAO } from '@rexezuge/d1';
 
 const KEY_COLUMNS = 'api_key_id, application_id, key_hash, name, key_prefix, key_last_four, created_at, expires_at, last_used_at';
 

@@ -3,7 +3,6 @@ import {
   ApplicationApiKeyDAO,
   BackgroundTaskRunDAO,
   ConnectedApplicationDAO,
-  findRowById,
   newAccountId,
   newAnchor,
   OAuth2AuthorizationSessionDAO,
@@ -609,8 +608,7 @@ describe('BackgroundTaskRunDAO', () => {
   it('records an error terminal state', async () => {
     const mock = createMockDb([{ success: true, meta: { changes: 1 } }]);
     await new BackgroundTaskRunDAO(mock.db).failRun('run-1', 'boom');
-    expect(mock.statementAt(0).sql).toContain("status = 'error'");
-    expect(mock.statementAt(0).bindings).toContain('boom');
+    expect(mock.statementAt(0).bindings).toEqual(expect.arrayContaining(['error', 'boom']));
   });
 
   it('records a skipped terminal state', async () => {
@@ -625,49 +623,15 @@ describe('BackgroundTaskRunDAO', () => {
     const mock = createMockDb([{ success: true, meta: { changes: 2 } }]);
     const dao = new BackgroundTaskRunDAO(mock.db);
 
-    const deleted = await dao.pruneOldRuns(1, 100);
+    const deleted = await dao.deleteOlderThan(1, 100);
 
     expect(deleted).toBe(2);
     expect(mock.only().sql).toContain("status != 'running'");
-    expect(mock.only().sql).toContain('ORDER BY started_at');
+    expect(mock.only().sql).toContain('started_at < ?');
   });
 
   it('prunes nothing when the statement reports no changes', async () => {
     const mock = createMockDb([{ success: true, meta: { changes: 0 } }]);
-    await expect(new BackgroundTaskRunDAO(mock.db).pruneOldRuns(1, 100)).resolves.toBe(0);
-  });
-});
-
-describe('findRowById', () => {
-  it('interpolates an allow-listed table and column', async () => {
-    const mock = createMockDb([{ id: 1 }]);
-
-    const row = await findRowById(mock.db, 'users', 'email', 'me@example.com');
-
-    expect(row).toEqual({ id: 1 });
-    expect(mock.only().sql).toContain('FROM users WHERE email = ?');
-  });
-
-  it('rejects a table name that is not a bare identifier', async () => {
-    // Dynamic SQL may only vary by identifier; this is the guard that keeps that
-    // true when a caller passes a caller-influenced value.
-    const mock = createMockDb();
-    await expect(findRowById(mock.db, 'users; DROP TABLE users', 'id', 'x')).rejects.toThrow(/Invalid SQL identifier/);
-    expect(mock.statements).toHaveLength(0);
-  });
-
-  it('rejects a column list containing a non-identifier', async () => {
-    const mock = createMockDb();
-    await expect(findRowById(mock.db, 'users', 'id', 'x', 'id, (SELECT 1)')).rejects.toThrow(/Invalid SQL identifier/);
-  });
-
-  it('validates and joins an explicit column list', async () => {
-    const mock = createMockDb([null]);
-    await findRowById(mock.db, 'users', 'id', 'x', ' id , email ');
-    expect(mock.only().sql).toContain('SELECT id, email FROM users');
-  });
-
-  it('returns null for a missing row', async () => {
-    await expect(findRowById(createMockDb([null]).db, 'users', 'id', 'x')).resolves.toBeNull();
+    await expect(new BackgroundTaskRunDAO(mock.db).deleteOlderThan(1, 100)).resolves.toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import { decryptSecret, encryptSecret } from '@rexezuge/d1';
 import { KV_MINIMUM_TIME_TO_LIVE_SECONDS, KV_NAMESPACE_OAUTH2_ACCESS_TOKEN_CACHE } from '../constants';
-import { ErrorSanitizationUtil, TimestampUtil } from '@rexezuge/shared';
+import { logError } from '@mail-meow/shared/utils';
+import { TimestampUtil } from '@rexezuge/shared';
 import { IKeyValueDAO } from './IKeyValueDAO';
 
 interface OAuth2CachedAccessToken {
@@ -44,10 +45,7 @@ class OAuth2AccessTokenCacheDAO extends IKeyValueDAO {
       await this.delete(applicationId);
       // The failure is a cipher/decrypt error over a token payload; redact
       // before it reaches the log.
-      console.warn(
-        `Discarding undecryptable cached access token for application ${applicationId}:`,
-        ErrorSanitizationUtil.sanitizeErrorForLogging(error),
-      );
+      logError('warn', `Discarding undecryptable cached access token for application ${applicationId}`, error);
       return undefined;
     }
 
