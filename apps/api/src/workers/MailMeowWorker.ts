@@ -3,7 +3,7 @@ import { createApiApp } from '@rexezuge/http/hono';
 import { AbstractEntrypointWorker, createLogger } from '@rexezuge/runtime';
 import { AppConfigReader } from '@mail-meow/backend-runtime/config';
 import { logError } from '@mail-meow/shared/utils';
-import { userAuthentication } from '../middleware';
+import { apiKeyAuthentication, userAuthentication } from '../middleware';
 import { registerPublicRoutes } from '../routes/publicRoutes';
 import { registerSpaShell } from '../routes/spaShell';
 import { registerUserRoutes } from '../routes/userRoutes';
@@ -43,15 +43,24 @@ class MailMeowWorker extends AbstractEntrypointWorker {
     super();
     this.app = createApiApp<Env, ApiVariables>({
       logger: (env) => createLogger('api', 'Rexezuge-CloudflareWorkers/Mail-Meow', env),
-      // TODO(sdk): the document no longer declares the `CloudflareAccess` / `ApiKeyInPath` security schemes the hand-written
-      // routes did, because a contract's `auth` surface does not reach it. Proposed fix: emit `security` and register the
-      // matching `securitySchemes` from `auth: 'access' | 'apiKey'` in `schemaFromEndpoint`.
       docs: {
         info: {
           title: 'Mail-Meow API',
           version: '3.0.0',
           description:
             'Cloudflare Worker API for managing connected email/SNS applications and delivering messages. Routes under /user/* are protected by Cloudflare Access. Public delivery endpoints under /api/:api_key/* use a per-application API key embedded in the path. The OAuth2 callback under /api/oauth2/callback/:applicationId is public and secured by short-lived one-time state plus PKCE.',
+        },
+        // `/user/*` is documented as the kit's default `CloudflareAccess`. OpenAPI cannot put an apiKey in a path
+        // segment, so the delivery scheme documents the `api_key` path parameter itself and says so.
+        security: {
+          apiKey: {
+            ApiKeyInPath: {
+              type: 'apiKey',
+              in: 'header',
+              name: 'X-Api-Key',
+              description: 'The key is the `api_key` path segment of the URL, not a header.',
+            },
+          },
         },
       },
       // `/user/*` is account data and `/api/*` carries provider credentials: both are `no-store` (the default).
@@ -64,7 +73,12 @@ class MailMeowWorker extends AbstractEntrypointWorker {
       // Guards: the kit's defaults, with no excludes. A `/user/*` mutation needs a same-origin `Origin` (or
       // `Referer`) and a JSON body; `/api/*` delivery and the OAuth2 callback are not browser calls with ambient
       // credentials, so the origin guard (scoped to `/user/*`) never sees them, and they take JSON or no body.
-      auth: { '/user/*': userAuthentication() },
+      auth: {
+        '/user/*': userAuthentication(),
+        // The delivery endpoints only: the OAuth2 callback under `/api/oauth2/callback/*` is public.
+        '/api/:api_key/email': apiKeyAuthentication(),
+        '/api/:api_key/sns': apiKeyAuthentication(),
+      },
       rateLimits: [
         // Before auth, per address: the callback is public and `state` / PKCE brute-force is the threat.
         { path: '/api/oauth2/callback/*', keyPrefix: 'public-callback', windowMs: 60_000, max: 30, key: 'ip' },

@@ -72,7 +72,7 @@ describe('the contracts', () => {
     }
     for (const endpoint of Object.values(publicContract)) {
       expect(endpoint.path.startsWith('/api/')).toBe(true);
-      expect(endpoint.auth).toBe('public');
+      expect(endpoint.auth).toBe(endpoint.path.includes(':api_key') ? 'apiKey' : 'public');
     }
   });
 });
@@ -172,5 +172,25 @@ describe('the served OpenAPI document', () => {
         '/api/{api_key}/sns',
       ].sort(),
     );
+  });
+
+  it('declares the Access and path-key security schemes on the endpoints that need them', async () => {
+    const worker = new MailMeowWorker() as unknown as { app: { fetch(r: Request, e: unknown, c: unknown): Promise<Response> } };
+    const response = await worker.app.fetch(new Request('https://mail.example.com/openapi.json'), { DB: {} }, { waitUntil: () => {} });
+    const document = (await response.json()) as {
+      components: { securitySchemes: Record<string, { type: string; in?: string; name?: string; description?: string }> };
+      paths: Record<string, Record<string, { security?: Array<Record<string, string[]>> }>>;
+    };
+
+    expect(document.components.securitySchemes.CloudflareAccess).toMatchObject({
+      type: 'apiKey',
+      in: 'header',
+      name: 'Cf-Access-Jwt-Assertion',
+    });
+    expect(document.components.securitySchemes.ApiKeyInPath?.description).toContain('api_key');
+    expect(document.paths['/user/me']?.get?.security).toEqual([{ CloudflareAccess: [] }]);
+    expect(document.paths['/api/{api_key}/email']?.post?.security).toEqual([{ ApiKeyInPath: [] }]);
+    expect(document.paths['/api/{api_key}/sns']?.post?.security).toEqual([{ ApiKeyInPath: [] }]);
+    expect(document.paths['/api/oauth2/callback/{applicationId}']?.get?.security).toBeUndefined();
   });
 });
