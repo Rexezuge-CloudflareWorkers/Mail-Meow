@@ -15,7 +15,7 @@ import type { AccountIdentity } from '@mail-meow/shared/model';
  */
 
 const hoisted = vi.hoisted(() => ({
-  resolveApplication: vi.fn(),
+  resolveKey: vi.fn(),
   upsertUser: vi.fn(),
   getPreferredLanguage: vi.fn(),
   getCurrentUserSummary: vi.fn(),
@@ -74,7 +74,7 @@ vi.mock('@mail-meow/backend-services/composition', async (importOriginal) => {
     [
       Tokens.ApiKeyService,
       {
-        resolveApplication: hoisted.resolveApplication,
+        resolveKey: hoisted.resolveKey,
         listApiKeys: hoisted.listApiKeys,
         createApiKey: hoisted.createApiKey,
         deleteApiKey: hoisted.deleteApiKey,
@@ -210,7 +210,7 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   // Restated here because resetAllMocks also clears the implementations of the
   // mocks declared inside vi.mock factories.
-  hoisted.resolveApplication.mockResolvedValue(APPLICATION);
+  hoisted.resolveKey.mockResolvedValue({ application: APPLICATION, apiKeyId: KEY_ID });
   hoisted.listApplications.mockResolvedValue([APPLICATION]);
   hoisted.getPreferredLanguage.mockResolvedValue('en');
   hoisted.upsertUser.mockResolvedValue(ACCOUNT);
@@ -526,15 +526,13 @@ describe('processing routes', () => {
 
 describe('public delivery routes', () => {
   it('rejects an unresolvable API key', async () => {
-    hoisted.resolveApplication.mockRejectedValue(new (await import('@rexezuge/errors')).UnauthorizedError('API key is required.'));
+    hoisted.resolveKey.mockRejectedValue(new (await import('@rexezuge/errors')).UnauthorizedError('API key is required.'));
     const response = await call('/api/mm_good/email', json({ to: 'recipient@example.com', subject: 'Hi', text: 'x' }));
     expect(response.status).toBe(401);
   });
 
   it('authenticates the key before validating the body', async () => {
-    hoisted.resolveApplication.mockRejectedValue(
-      new (await import('@rexezuge/errors')).UnauthorizedError('The API key is invalid or expired.'),
-    );
+    hoisted.resolveKey.mockRejectedValue(new (await import('@rexezuge/errors')).UnauthorizedError('The API key is invalid or expired.'));
     expect((await call('/api/mm_bad/email', json({ to: 'nope' }))).status).toBe(401);
     expect(hoisted.sendEmailForApplication).not.toHaveBeenCalled();
   });
@@ -547,18 +545,16 @@ describe('public delivery routes', () => {
 
   it('resolves the key once per delivery', async () => {
     await call('/api/mm_good/email', json({ to: 'recipient@example.com', subject: 'Hi', text: 'x' }));
-    expect(hoisted.resolveApplication).toHaveBeenCalledTimes(1);
+    expect(hoisted.resolveKey).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the OAuth2 callback outside the API-key gate', async () => {
     await call(`/api/oauth2/callback/${APP_ID}?error=access_denied`);
-    expect(hoisted.resolveApplication).not.toHaveBeenCalled();
+    expect(hoisted.resolveKey).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid API key', async () => {
-    hoisted.resolveApplication.mockRejectedValue(
-      new (await import('@rexezuge/errors')).UnauthorizedError('The API key is invalid or expired.'),
-    );
+    hoisted.resolveKey.mockRejectedValue(new (await import('@rexezuge/errors')).UnauthorizedError('The API key is invalid or expired.'));
     const response = await call('/api/mm_bad/email', json({ to: 'recipient@example.com', subject: 'Hi', text: 'x' }));
 
     expect(response.status).toBe(401);
@@ -569,7 +565,7 @@ describe('public delivery routes', () => {
     const response = await call('/api/mm_good/email', json({ to: 'recipient@example.com', subject: 'Hi', text: 'x' }));
 
     expect(response.status).toBe(200);
-    expect(hoisted.resolveApplication).toHaveBeenCalledWith('mm_good');
+    expect(hoisted.resolveKey).toHaveBeenCalledWith('mm_good');
     expect(hoisted.sendEmailForApplication).toHaveBeenCalledWith(APPLICATION, 'recipient@example.com', 'Hi', { text: 'x' });
   });
 

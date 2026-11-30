@@ -100,30 +100,30 @@ describe('ApiKeyService', () => {
 
   it('rejects a missing key', async () => {
     const { service } = build();
-    await expect(service.resolveApplication(undefined)).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(service.resolveKey(undefined)).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it('rejects an unknown key', async () => {
     const { service, apiKeyDAO } = build();
     apiKeyDAO.getByHash.mockResolvedValue(undefined);
-    await expect(service.resolveApplication('mm_bad')).rejects.toThrow(/invalid or expired/);
+    await expect(service.resolveKey('mm_bad')).rejects.toThrow(/invalid or expired/);
   });
 
   it('rejects a key whose application is gone', async () => {
     const { service, applicationDAO } = build({ application: undefined });
     applicationDAO.getById.mockResolvedValue(undefined);
-    await expect(service.resolveApplication('mm_good')).rejects.toThrow(/not connected to an application/);
+    await expect(service.resolveKey('mm_good')).rejects.toThrow(/not connected to an application/);
   });
 
   it('records that the key was used', async () => {
     const { service, apiKeyDAO } = build();
-    await service.resolveApplication('mm_good');
+    await service.resolveKey('mm_good');
     expect(apiKeyDAO.updateLastUsed).toHaveBeenCalledWith('key-1');
   });
 
-  it('returns the resolved application', async () => {
+  it('returns the resolved application and the key id', async () => {
     const { service } = build();
-    await expect(service.resolveApplication('mm_good')).resolves.toMatchObject({ applicationId: 'app-1' });
+    await expect(service.resolveKey('mm_good')).resolves.toMatchObject({ application: { applicationId: 'app-1' }, apiKeyId: 'key-1' });
   });
 
   it('refuses to issue a key for a draft application', async () => {
