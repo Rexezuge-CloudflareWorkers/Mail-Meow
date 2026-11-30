@@ -34,7 +34,7 @@ Plain `pnpm` is canonical (CI uses `pnpm/action-setup@v4` + `setup-node node 24`
 pnpm install
 pnpm -r typecheck && pnpm run lint && pnpm run test:coverage && pnpm run test:integration
 pnpm run lint:check      # report-only, no --fix
-pnpm run prettier        # format; prettier:check verifies
+pnpm run format          # prettier --write; format:check verifies
 pnpm --filter @mail-meow/web build   # only web has a build script
 pnpm --filter @mail-meow/web dev     # vite dev server
 pnpm run typegen   # after changing wrangler bindings
@@ -50,6 +50,10 @@ with `FATAL ERROR: ... JavaScript heap out of memory` and leave `core.*` dumps b
 warning backlog is how `prettier/prettier` drift and unsafe-`any` regressions accumulate.
 `prettier/prettier` is an error, so formatting is gated by lint.
 
+## Family SDK
+
+This repo follows the family conventions: [`@rexezuge/*` design charter](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/design-charter.md) and [conventions](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/conventions.md) (null vs undefined, redacted logging, closed vs open extension points). `.rexezuge.jsonc` is the manifest: its features and layers drive the reusable CI/CD workflows, the lint boundary table and the vitest aliases; `pnpm exec rexezuge doctor` scores conformance and `pnpm exec rexezuge sync` shows what a bump would change. The API is `createApiApp` over the contracts in `packages/contracts`; cron is the kit's `CronTasksDurableObject`; the DAOs extend the kit's. Do not re-vendor what `@rexezuge/*` provides.
+
 ## Import Direction
 
 ```
@@ -57,7 +61,7 @@ warning backlog is how `prettier/prettier` drift and unsafe-`any` regressions ac
  shared kernel is for, and it is why the family guarantees one copy of each with a
  pnpm `overrides` block rather than pinning eight packages in every manifest.)
 
-Layer 0: shared                           — zero @mail-meow/* deps
+Layer 0: shared, contracts                — zero @mail-meow/* deps (contracts: zod + @rexezuge/contracts only)
 Layer 1: backend-runtime                  → layer 0 only
 Layer 2: backend-data, provider-clients   → layer 0 only
 Layer 3: backend-services                 → layers 0–2 (not apps)
@@ -67,7 +71,7 @@ Layer 5: apps/background                  → layers 0–3 (provider-clients OK)
                                            (NOT provider-clients; NOT backend-data
                                             *values* — a DAO or constant shape comes
                                             from backend-services instead)
-         apps/web                         → the browser only, never @mail-meow/*
+         apps/web                         → the browser only; @mail-meow/contracts is the one workspace import
 ```
 
 Enforced by ESLint `no-restricted-imports` from `@rexezuge/tooling`'s boundary table,

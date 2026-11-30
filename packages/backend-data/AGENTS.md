@@ -13,11 +13,7 @@ test that proves it, and it is the first thing to break if that ever stops being
 
 ## DAOs
 
-- `BaseDAO` — `@rexezuge/d1`'s, sql-first: `run` / `first` / `all` / `count` / `batch` take
-  SQL and bindings, and the retry plus the `success: false` normalization are invisible
-  at the call site. Local additions: `EncryptedDAO` (the `masterKey`),
-  `findRowById` / `deleteOlderThan` (the identifier-validated generic lookups) and
-  `assertSqlIdentifier`.
+- `BaseDAO` / `EncryptedDAO` — `@rexezuge/d1`'s, sql-first: `run` / `first` / `all` / `count` / `batch` take SQL and bindings, and the retry plus the `success: false` normalization are invisible at the call site. `EncryptedDAO(db, masterKey)` adds `seal` / `open` / `sealJson` (AES-GCM, base64 `{ ciphertext, iv }`). The identifier-validated generic lookups are `BaseDAO`'s own `findRowById` / `deleteRowsOlderThan`; `assertSqlIdentifier` is re-exported.
 - `ApplicationApiKeyDAO` — API key records (hash + prefix + last four, expiry, last-used).
 - `OAuth2AuthorizationSessionDAO` — PKCE `code_verifier`, hashed `state_hash`, `consumed_at`
   for one-time use.
@@ -29,7 +25,7 @@ test that proves it, and it is the first thing to break if that ever stops being
   `resolveVerified`, `revokeAllVerified`, `listByUserId`). The local copy was deleted rather than
   forked, so the "a verified row is never stolen" rule has exactly one implementation.
 - `ConnectedApplicationDAO` — connected applications (encrypted credential blobs, `status` CHECK-constrained, paginated listing with an opaque cursor). Ownership matches `(user_id = ? OR (user_id IS NULL AND user_email = ?))`; the reported `userEmail` is `COALESCE(users.current_email, user_email)` via a LEFT JOIN, so an opaque anchor never reaches an API response.
-- `BackgroundTaskRunDAO` — cron task-run history: start/succeed/fail/skip plus batched pruning. `listForUser` scopes by the owning application's `user_id`, with the `*_email` fallback.
+- `BackgroundTaskRunDAO` — extends the kit's (`startRun` / `succeedRun` / `failRun` / `skipRun`, `getById` → `null` when absent, `deleteOlderThan` which keeps `running` rows) with `listForUser`, the ownership-scoped listing joined through `connected_applications` (`user_id`, with the `*_email` fallback). The table keeps its `application_id REFERENCES connected_applications ON DELETE CASCADE` from `0008`; the kit's schema omits the clause but its columns and indexes are identical, so no migration was needed.
 
 ## Migrations
 
@@ -39,8 +35,7 @@ test that proves it, and it is the first thing to break if that ever stops being
 
 ## utils
 
-- `RepositoryHelper.ts` — `pruneInBatches` (bounded), `computeUnixCutoffSeconds`,
-  `computeDateCutoffIso`, `DEFAULT_PRUNE_BATCH_SIZE`. The only thing left in `utils/`.
+There is no `utils/` any more: the bounded prune loop and cutoff arithmetic are the kit's `AbstractPruningTask`.
 
 Four files used to be here and are now `@rexezuge/d1`'s or `@rexezuge/shared`'s:
 `D1Utils.ts` (`executeD1WithRetry` — retry with jittered backoff),
@@ -56,7 +51,7 @@ callers keep a documented pre-migration fallback without also swallowing real ou
 ## Rules
 
 - **All values are bound, never interpolated.** Dynamic SQL may only vary by identifier, and
-  every identifier must pass the `SQL_IDENTIFIER_PATTERN` allow-list in `BaseDAO`.
+  every identifier must pass the `assertSqlIdentifier` allow-list the kit's `BaseDAO` applies.
 - **Route every statement through `executeD1WithRetry`.** Hand-rolling `.run()` plus
   `if (!result.success) throw new DatabaseError(...)` silently defaults `retryable` to `false`
   and gives the failure-sensitive paths no retry at all.

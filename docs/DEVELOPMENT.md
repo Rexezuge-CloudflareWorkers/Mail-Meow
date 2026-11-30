@@ -10,7 +10,7 @@ shell wrapper is a command that does not work in CI.
 pnpm install
 pnpm -r typecheck && pnpm run lint && pnpm run test:coverage && pnpm run test:integration
 pnpm run lint:check      # report-only, no --fix
-pnpm run prettier        # format; prettier:check verifies
+pnpm run format          # prettier --write; format:check verifies
 pnpm --filter @mail-meow/web build   # only web has a build script
 pnpm --filter @mail-meow/web dev     # vite dev server
 pnpm exec wrangler dev
@@ -52,19 +52,21 @@ A pnpm workspace: `apps/*`, `packages/*`.
 whole `Rexezuge-CloudflareWorkers` family converged onto; this repo consumed them rather than
 carrying its own copies. Concretely:
 
-| Was                                                                              | Is now                                                                                  |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `packages/backend-errors/`                                                       | `@rexezuge/errors`                                                                      |
-| `shared/utils/{Crypto,Timestamp,UUID,ErrorSanitization,Locale}Util`, `EmailUtil` | `@rexezuge/shared`                                                                      |
-| `backend-data/crypto/aes-gcm.ts`                                                 | `@rexezuge/d1`'s `encryptSecret` / `decryptSecret`                                      |
-| `backend-data/utils/{D1Utils,D1ErrorClassifier,CursorUtil}`                      | `@rexezuge/d1` / `@rexezuge/shared`                                                     |
-| `backend-data/dao/UserDAO`, `UserEmailDAO`                                       | `@rexezuge/identity`, subclassed for `preferred_language` and the `NOT NULL updated_at` |
-| `backend-services/{identity,user/accountLookup}`                                 | `@rexezuge/identity`                                                                    |
-| `backend-services/auth/EmailValidationUtil`                                      | `@rexezuge/http`'s `authenticateAccess`                                                 |
-| `apps/api/src/errors/errorResponse.ts`                                           | `@rexezuge/http`'s `ErrorMapper` + a local redaction backstop                           |
-| `background/scheduled/IScheduledTask`                                            | `@rexezuge/runtime`'s `AbstractScheduledTask` + `describeFailure`                       |
-| `backend-runtime/base/*Worker`                                                   | `@rexezuge/runtime`'s, with a redacting `reportUnhandled`                               |
-| `eslint.config.mjs`, `vitest.config.mts`                                         | `@rexezuge/tooling`'s `defineRepoLintConfig` / `defineUnitVitestConfig`                 |
+| Was                                                                                 | Is now                                                                                  |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `packages/backend-errors/`                                                          | `@rexezuge/errors`                                                                      |
+| `shared/utils/{Crypto,Timestamp,UUID,ErrorSanitization,Locale}Util`, `EmailUtil`    | `@rexezuge/shared`                                                                      |
+| `backend-data/crypto/aes-gcm.ts`                                                    | `@rexezuge/d1`'s `encryptSecret` / `decryptSecret`                                      |
+| `backend-data/utils/{D1Utils,D1ErrorClassifier,CursorUtil}`                         | `@rexezuge/d1` / `@rexezuge/shared`                                                     |
+| `backend-data/dao/UserDAO`, `UserEmailDAO`                                          | `@rexezuge/identity`, subclassed for `preferred_language` and the `NOT NULL updated_at` |
+| `backend-services/{identity,user/accountLookup}`                                    | `@rexezuge/identity`                                                                    |
+| `backend-services/auth/EmailValidationUtil`                                         | `@rexezuge/http`'s `authenticateAccess`                                                 |
+| `apps/api/src/{endpoints,errors,middleware,openapi}`, `shared/schema`               | `@rexezuge/http`'s `createApiApp` + `registerContract` over `@mail-meow/contracts`      |
+| `background/scheduled/IScheduledTask`                                               | `@rexezuge/runtime`'s `AbstractScheduledTask` + `describeFailure`                       |
+| `backend-runtime/base/*Worker`, `background/CronTasksWorker`, `AbstractPruningTask` | `@rexezuge/runtime`'s bases (the default `reportUnhandled` is already redacted)         |
+| `backend-data/dao/BaseDAO`, `utils/RepositoryHelper`, `BackgroundTaskRunDAO`        | `@rexezuge/d1`'s `BaseDAO` / `EncryptedDAO` / `BackgroundTaskRunDAO`                    |
+| `scripts/{backup,build,deploy,lib,migrations}`, `check-god-files.mjs`               | the `rexezuge` CLI and the SDK's reusable workflows                                     |
+| `eslint.config.mjs`, `vitest.config.mts`                                            | `@rexezuge/tooling`'s `defineRepoLintConfig` / `defineUnitVitestConfig`                 |
 
 Two things did **not** converge and stay local, both deliberately: `ConnectedApplicationDAO`
 (this schema's `preferred_language` column and a `NOT NULL updated_at` the kit does not model)
@@ -103,7 +105,7 @@ The OAuth2 callback is public because providers do not send Cloudflare Access he
 secured by short-lived one-time state plus PKCE.
 
 `/user/*` carries a rate limit; `/api/*` deliberately does not. See
-`apps/api/src/middleware/HttpHardening.ts` for why a 429 on a delivery endpoint is worse than
+`apps/api/AGENTS.md` (Guards, rate limits) for why a 429 on a delivery endpoint is worse than
 no limit.
 
 ## Provider Naming

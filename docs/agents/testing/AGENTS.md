@@ -102,51 +102,14 @@ then creates a table referencing it fails with `foreign key mismatch` (see
 
 ## Other guards
 
-CI runs each guard as its own named job so a failure names the tool, and wraps
-commands in `.github/actions/retry-step` so a transient runner failure does not
-turn into a red pipeline. `pnpm run checks:fast` runs the same guards locally;
-`pnpm run checks` adds coverage and integration.
+CI is the SDK's `worker-ci` reusable workflow: each guard is its own named job so a failure names the tool. `pnpm run checks:fast` runs the same guards locally; `pnpm run checks` adds coverage and integration.
 
-- `scripts/check-god-files.mjs` (soft 300 / hard 400 LOC) — now a hard CI gate.
-- `scripts/migrations/lock-check.ts` holds the pure migration-lock rules; `scripts/migrations/verify-migrations.ts` does the I/O. `test/scripts/migration-lock.test.ts` pins them.
-- `scripts/build/spa-shell-checks.ts` holds the pure shell checks; `scripts/build/verify-spa-shell.ts` reads the generated module and `dist/`. `test/scripts/spa-shell-checks.test.ts` pins them. Mail-Meow's visual layer is local, so CSS is checked for presence only — there is no `@rexezuge/web` token list to assert.
-- `test/backup/` covers the fail-closed destination policy, D1 target resolution (including the fresh-database guard), filename/retention rules and S3 listing safety.
-- `pnpm run typecheck` now includes `scripts/` through `typecheck:scripts` (`scripts/tsconfig.json`); new script modules are typechecked, not just linted.
-- `apps/web/scripts/validate_locales.py` — run in CI. Checks **parity** (JSON-valid, key parity
-  including no extra keys, `{{placeholder}}` parity, no empty values; 12 locales) **and usage**.
-  The usage check is the one that matters and the one that was missing: parity alone reported
-  `ALL OK` on a 29-key drift, because all twelve locales agreed with each other while disagreeing
-  with the code. Eight keys the UI called (`header.menu`, `notice.dismiss`, the four
-  `processing.*` column/loading keys) were defined in **no** locale, so they silently fell back
-  to English in every language; seventeen were defined in all twelve and called by nothing. The
-  script walks `apps/web/src` for `t('…')` calls, strips comments first, and keeps a
-  `DYNAMIC_KEYS` allow-list for template-literal keys (`nav.${view}` in `Header.tsx`) that
-  static extraction cannot see. **Extend that list when a component starts building key names**,
-  or the validator will report a false failure.
-
-## Mock patterns
-
-- **DAOs**: `createMockDb()` from `test/helpers/mockDb.ts` returns a
-  `prepare().bind().run/first/all` chain and records the SQL and bindings per statement.
-  Use `statementAt(i)` when a method legitimately runs several statements.
-  - The response queue is **per database, not per statement**: a create-then-read consumes
-    responses in issue order, as the real binding does.
-  - A queued `null` means "no row" and must not be coalesced to `{ results: [] }`.
-- **Services**: pass fakes through the `*Deps` constructor seam. Module mocks are not
-  needed, and are a sign the service is not injectable.
-- **Routes**: `test/routes/routes.test.ts` drives the real assembled Hono app, mocking only
-  the composition root and Cloudflare Access, so registration, validation, and the error
-  mapper are all exercised.
-- **External APIs**: mock provider client imports at package level; the HTTP layer takes an
-  injectable `IHttpClient`.
-- `vi.hoisted()` for mocks referenced across `vi.mock` factories.
-- `beforeEach` + `vi.resetAllMocks()` — not `clearAllMocks`, which keeps implementations, so a
-  `mockRejectedValue` from one test leaks into the next.
-- **Clock**: prefer `vi.setSystemTime` over adding headroom to relative-time assertions.
-
-## Still uncovered
-
-`apps/background` Durable Objects end to end (`CronTasksWorker`, `OAuth2TokenRefreshWorker`),
-the OpenAPI YAML route, and most of `SpaApp`'s composition. Backfill order: background DOs →
-SpaApp → remaining routes. (`OAuth2AccessTokenRefreshTask` and `BackgroundTaskRunPruningTask`
-are covered in `test/runtime/backgroundTasks.test.ts`.)
+- `rexezuge god-files --fail-on-hard` (soft 300 / hard 400 LOC) — a hard CI gate. No file is allowlisted today.
+- `rexezuge migrations verify` — the migration lock.
+- `rexezuge spa-shell verify` — the built shell the worker serves.
+- `rexezuge locales validate --base en --call-sites apps/web/src` — parity (JSON-valid, key parity including no extra keys, `{{placeholder}}` parity, no empty values; 12 locales) **and usage**. The usage check is the one that matters: parity alone reported `ALL OK` on a 29-key drift, because all twelve locales agreed with each other while disagreeing with the code (keys the UI called were defined in no locale and silently rendered English). It walks `apps/web/src` for `t('…')` calls.
+- `test/scripts/wrangler-coverage.test.ts` pins the pre-deploy template-coverage guard.
+- `test/api-worker.test.ts` is the HTTP boundary: the deployed worker through `createApiApp` with real RS256-signed Access tokens (`forgeAccessRequest`-style, via `@rexezuge/testing`), the CSRF / content-type / body guards on `/user/*` (a mutation with no `Origin` is rejected), contract validation, error mapping and the rate limits. `test/contracts.test.ts` keeps the contracts' written-out provider and status lists equal to the backend constants and checks the served OpenAPI document.
+- `test/encrypted-columns.test.ts` decrypts ciphertext produced by the deleted local `encryptData` through the kit's envelope; `test/integration/api/CredentialEnvelope.int.test.ts` does the same against a real D1.
+- `pnpm run typecheck` includes `scripts/` (`typecheck:scripts`) and `functions/` (`typecheck:functions`). `test/tsconfig.json` is an editor config and is not part of the gate (it does not resolve the Workers types).
+- Integration tests send `Origin: http://localhost` on mutations, because the worker now requires it.
