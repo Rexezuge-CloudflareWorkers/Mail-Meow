@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import Unauthorized from './components/shared/Unauthorized';
 import Header from './components/shared/Header';
 import Notice from './components/shared/Notice';
 import SpaViewRouter from './components/layout/SpaViewRouter';
@@ -9,6 +8,7 @@ import MailboxesView from './components/views/MailboxesView';
 import ProcessingView from './components/views/ProcessingView';
 import HelpView from './components/views/HelpView';
 import { useCurrentUser, useNotice, useSpaLanguage } from '@rexezuge/web';
+import { LocalizedCurrentUserGate } from '@rexezuge/web/i18n';
 import type { Notice as NoticeData } from '@rexezuge/web';
 import { useMailboxes } from './hooks/useMailboxes';
 import { useApiKeys } from './hooks/useApiKeys';
@@ -46,9 +46,10 @@ export default function SpaApp() {
   const [view, setView] = useState<SpaView>('mailboxes');
   const [isBusy, setIsBusy] = useState(false);
   const { notice, showNotice } = useNotice({ initial: getInitialNotice(t) });
-  // Any failure to read the account renders the sign-in screen, as it always has: Access fronts every `/user/*`
-  // request, so a 401 or 403 is the common failure and the screen offers the way back.
-  const { user, loading: userLoading } = useCurrentUser<CurrentUser>(apiClient);
+  // `LocalizedCurrentUserGate` below decides what the failure means: sign-in on 401/403 only, a retry screen for any
+  // other error (a 503 is not "signed out"), the shell once there is a user.
+  const me = useCurrentUser<CurrentUser>(apiClient);
+  const { user } = me;
   const mailboxes = useMailboxes({ setIsBusy, showNotice });
   const {
     applications,
@@ -225,63 +226,55 @@ export default function SpaApp() {
     [selectedApplicationId, loadApiKeys, showNotice, t],
   );
 
-  if (userLoading) {
-    return (
-      <div className="min-h-screen bg-[#101319] text-white flex items-center justify-center">
-        <div className="h-12 w-12 rounded-full border-2 border-[#6ee7b7] border-t-transparent animate-spin" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Unauthorized />;
-  }
-
   return (
-    <div className="min-h-screen bg-[#101319] text-[#f3f4f6]">
-      <Header
-        user={user}
-        view={view}
-        onViewChange={setView}
-        language={languageStatus === 'error' ? 'unknown' : language}
-        onLanguageChange={handleLanguageChange}
-        languageDisabled={languagePending || languageStatus !== 'ready'}
-      />
-      <Notice notice={notice} />
-      <SpaViewRouter
-        view={view}
-        views={{
-          mailboxes: (
-            <MailboxesView
-              user={user}
-              applications={applications}
-              selectedApplicationId={selectedApplicationId}
-              onSelectApplication={setSelectedApplicationId}
-              selectedApplication={selectedApplication}
-              applicationForm={applicationForm}
-              setApplicationForm={setApplicationForm}
-              onSaveApplication={saveApplication}
-              onResetForm={resetForm}
-              onEditApplication={editApplication}
-              onDeleteApplication={deleteApplication}
-              onStartOAuth2={startOAuth2}
-              onCopyRedirectUri={copyOAuth2RedirectUri}
-              apiKeys={apiKeys}
-              keyName={keyName}
-              setKeyName={setKeyName}
-              keyExpiryDays={keyExpiryDays}
-              setKeyExpiryDays={setKeyExpiryDays}
-              createdApiKey={createdApiKey}
-              onCreateApiKey={createApiKey}
-              onDeleteApiKey={deleteApiKey}
-              isBusy={isBusy || languagePending}
-              lng={i18n.resolvedLanguage ?? language}
-            />
-          ),
-          processing: <ProcessingView lng={i18n.resolvedLanguage ?? language} />,
-          help: <HelpView />,
-        }}
-      />
-    </div>
+    <LocalizedCurrentUserGate state={me}>
+      {(currentUser) => (
+        <div className="min-h-screen bg-[#101319] text-[#f3f4f6]">
+          <Header
+            user={currentUser}
+            view={view}
+            onViewChange={setView}
+            language={languageStatus === 'error' ? 'unknown' : language}
+            onLanguageChange={handleLanguageChange}
+            languageDisabled={languagePending || languageStatus !== 'ready'}
+          />
+          <Notice notice={notice} />
+          <SpaViewRouter
+            view={view}
+            views={{
+              mailboxes: (
+                <MailboxesView
+                  user={currentUser}
+                  applications={applications}
+                  selectedApplicationId={selectedApplicationId}
+                  onSelectApplication={setSelectedApplicationId}
+                  selectedApplication={selectedApplication}
+                  applicationForm={applicationForm}
+                  setApplicationForm={setApplicationForm}
+                  onSaveApplication={saveApplication}
+                  onResetForm={resetForm}
+                  onEditApplication={editApplication}
+                  onDeleteApplication={deleteApplication}
+                  onStartOAuth2={startOAuth2}
+                  onCopyRedirectUri={copyOAuth2RedirectUri}
+                  apiKeys={apiKeys}
+                  keyName={keyName}
+                  setKeyName={setKeyName}
+                  keyExpiryDays={keyExpiryDays}
+                  setKeyExpiryDays={setKeyExpiryDays}
+                  createdApiKey={createdApiKey}
+                  onCreateApiKey={createApiKey}
+                  onDeleteApiKey={deleteApiKey}
+                  isBusy={isBusy || languagePending}
+                  lng={i18n.resolvedLanguage ?? language}
+                />
+              ),
+              processing: <ProcessingView lng={i18n.resolvedLanguage ?? language} />,
+              help: <HelpView />,
+            }}
+          />
+        </div>
+      )}
+    </LocalizedCurrentUserGate>
   );
 }

@@ -59,7 +59,6 @@
     "globals": "17.14.0",
     "i18next": "^27.2.2",
     "jsdom": "^31.0.1",
-    "jsonc-parser": "3.3.1",
     "prettier": "3.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

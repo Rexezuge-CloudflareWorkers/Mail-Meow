@@ -531,10 +531,28 @@ describe('public delivery routes', () => {
     expect(response.status).toBe(401);
   });
 
-  it('rejects a malformed body before touching the API key', async () => {
-    // Validation runs first, so an invalid payload never reaches key resolution.
+  it('authenticates the key before validating the body', async () => {
+    hoisted.resolveApplication.mockRejectedValue(
+      new (await import('@rexezuge/errors')).UnauthorizedError('The API key is invalid or expired.'),
+    );
+    expect((await call('/api/mm_bad/email', json({ to: 'nope' }))).status).toBe(401);
+    expect(hoisted.sendEmailForApplication).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed body behind a valid key', async () => {
     const response = await call('/api/mm_good/email', json({ to: 'nope' }));
     expect(response.status).toBe(400);
+    expect(hoisted.sendEmailForApplication).not.toHaveBeenCalled();
+  });
+
+  it('resolves the key once per delivery', async () => {
+    await call('/api/mm_good/email', json({ to: 'recipient@example.com', subject: 'Hi', text: 'x' }));
+    expect(hoisted.resolveApplication).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the OAuth2 callback outside the API-key gate', async () => {
+    await call(`/api/oauth2/callback/${APP_ID}?error=access_denied`);
+    expect(hoisted.resolveApplication).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid API key', async () => {

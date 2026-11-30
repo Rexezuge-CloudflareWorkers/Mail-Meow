@@ -1,14 +1,18 @@
 import type { ApiApp as KitApiApp, FamilyContext } from '@rexezuge/http/hono';
-import type { AccountIdentity } from '@mail-meow/shared/model';
+import type { AccountIdentity, ConnectedApplication } from '@mail-meow/shared/model';
 
 /**
- * What `userAuthentication` adds to the kit's context variables: the frozen
+ * What the auth middleware adds to the kit's context variables: the frozen
  * anchor address that the legacy `*_email` columns still hold. The account id
  * and current address are the kit's `AuthenticatedUserId` /
  * `AuthenticatedUserEmailAddress`.
  */
 interface ApiVariables {
   AuthenticatedUserAnchorEmail: string;
+  /**
+  The application a delivery request's path API key resolved to (`apiKeyAuthentication`).
+  */
+  ResolvedApplication: ConnectedApplication;
 }
 
 type ApiContext = FamilyContext<Env, ApiVariables>;

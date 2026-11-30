@@ -20,4 +20,3 @@ jobs:
       # Parity across the twelve bundles plus usage against the `t()` call sites in the SPA (replaces
       # apps/web/scripts/validate_locales.py).
       locales-args: --base en --call-sites apps/web/src
-    secrets: inherit

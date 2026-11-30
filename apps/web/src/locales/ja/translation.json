@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "未認証",
-    "unauthorizedBody": "Cloudflare Accessでサインインしてアプリケーションを管理します。"
-  },
   "header": {
     "language": "言語",
     "selectLanguage": "言語を選択してください",

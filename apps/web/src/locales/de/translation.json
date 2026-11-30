@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "Nicht autorisiert",
-    "unauthorizedBody": "Melden Sie sich mit Cloudflare Access an, um Anwendungen zu verwalten."
-  },
   "header": {
     "language": "Sprache",
     "selectLanguage": "Sprache wählen",

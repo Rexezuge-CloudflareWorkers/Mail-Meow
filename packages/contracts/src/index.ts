@@ -150,10 +150,10 @@ const userContract = defineContract({
  * What mail systems and OAuth2 providers call.
  *
  * `auth: 'public'` means no Access session. The delivery endpoints are
- * authenticated by the API key embedded in the path (resolved and checked by the
- * handler before anything is sent), and the callback by its one-time `state` and
- * PKCE verifier. These are not browser calls, so the SPA never imports this
- * contract.
+ * `auth: 'apiKey'`: the API key embedded in the path is resolved by the api-key
+ * middleware before the handler runs (documented as `ApiKeyInPath`), and the
+ * callback is authenticated by its one-time `state` and PKCE verifier. These are
+ * not browser calls, so the SPA never imports this contract.
  */
 const publicContract = defineContract({
   oauth2Callback: defineEndpoint({
@@ -175,7 +175,7 @@ const publicContract = defineContract({
     description:
       'Sends an email through the provider linked to the path API key. The key must belong to a connected oauth2 application (google-gmail or microsoft-outlook). At least one of text or html is required.',
     tags: ['Delivery'],
-    auth: 'public',
+    auth: 'apiKey',
     params: z.object({ api_key: z.string() }),
     body: SendEmailBodySchema,
     response: z.object({ message: z.string() }),
@@ -188,7 +188,7 @@ const publicContract = defineContract({
     description:
       'Publishes a message to the SNS topic stored on the application linked to the path API key. The key must belong to a connected amazon-sns application.',
     tags: ['Delivery'],
-    auth: 'public',
+    auth: 'apiKey',
     params: z.object({ api_key: z.string() }),
     body: SendSnsBodySchema,
     response: z.object({ message: z.string(), messageId: z.string() }),
