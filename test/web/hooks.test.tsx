@@ -12,7 +12,6 @@ vi.mock('~/services/applicationService', () => ({
 import { useApiKeys } from '~/hooks/useApiKeys';
 import { useNotice } from '@rexezuge/web';
 import StatusBadge from '~/components/shared/StatusBadge';
-import Unauthorized from '~/components/shared/Unauthorized';
 import HelpView from '~/components/views/HelpView';
 
 describe('useApiKeys', () => {
@@ -100,13 +99,6 @@ describe('StatusBadge', () => {
   it('renders the status text', () => {
     render(<StatusBadge status="connected" />);
     expect(screen.getByText('connected')).toBeInTheDocument();
-  });
-});
-
-describe('Unauthorized', () => {
-  it('offers a Zero Trust sign-in action', () => {
-    render(<Unauthorized />);
-    expect(screen.getByRole('button', { name: /Authenticate with Cloudflare Zero Trust/i })).toBeInTheDocument();
   });
 });
 

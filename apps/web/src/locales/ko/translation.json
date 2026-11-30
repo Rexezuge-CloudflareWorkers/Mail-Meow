@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "권한 없음",
-    "unauthorizedBody": "Cloudflare Access로 로그인하여 애플리케이션을 관리하세요."
-  },
   "header": {
     "language": "언어",
     "selectLanguage": "언어를 선택해 주세요",

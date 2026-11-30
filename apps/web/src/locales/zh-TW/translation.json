@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "未授權",
-    "unauthorizedBody": "使用 Cloudflare Access 登入以管理應用程式。"
-  },
   "header": {
     "language": "語言",
     "selectLanguage": "選擇語言",

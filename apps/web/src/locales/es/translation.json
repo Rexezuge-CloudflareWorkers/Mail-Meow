@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "No autorizado",
-    "unauthorizedBody": "Inicie sesión con Cloudflare Access para gestionar aplicaciones."
-  },
   "header": {
     "language": "Idioma",
     "selectLanguage": "Elegir idioma",

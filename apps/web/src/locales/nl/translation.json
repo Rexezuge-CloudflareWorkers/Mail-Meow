@@ -1,8 +1,4 @@
 {
-  "app": {
-    "unauthorizedTitle": "Niet geautoriseerd",
-    "unauthorizedBody": "Log in met Cloudflare Access om applicaties te beheren."
-  },
   "header": {
     "language": "Taal",
     "selectLanguage": "Selecteer taal",

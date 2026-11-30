@@ -10,8 +10,8 @@ Vite React SPA served at `/user`.
   `components/layout/SpaViewRouter.tsx` performs the view switch.
 - `src/components/views/` — `MailboxesView`, `ProcessingView`, `HelpView`.
 - `src/components/mailboxes/` — `ApplicationForm`.
-- `src/components/shared/` — `Header` (which renders the kit's `LanguageSelector`), `Notice`, `StatusBadge`,
-  `Unauthorized`.
+- `src/components/shared/` — `Header` (which renders the kit's `LanguageSelector`), `Notice`, `StatusBadge`.
+  The session gate is the kit's `LocalizedCurrentUserGate` (`@rexezuge/web/i18n`) around the shell in `SpaApp`: the sign-in screen on a 401/403 only, a retry screen (calling `reload`) on any other error, the loading state, then the children. Its labels are the kit's, so the app has no locale keys for it (`test/web/session-gate.test.tsx`).
 - `src/hooks/` — `useApplications`, `useApiKeys`, `useProcessing`, `useMailboxes`. The kit's `useCurrentUser`, `useSpaLanguage`, `useResource` and `useNotice` (from `@rexezuge/web`) replaced the local copies.
 - `src/lib/` — `api.ts` (the contract client over the kit's `createApiClient`: same-origin, D1 bookmark round-trip built in), `format.ts`, `locale.ts`, `providers.ts`,
   `constants.ts`, `utils.ts`.
