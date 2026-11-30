@@ -154,7 +154,7 @@ describe('credential envelope — pre-adoption rows', () => {
   it('creates an application through the API and reads its credentials back', async () => {
     const created = await SELF.fetch('http://localhost/user/application', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
       // The API takes flattened credential fields and nests the response; the
       // DAO stores them as one JSON blob. This is the round trip between the two.
       body: JSON.stringify({

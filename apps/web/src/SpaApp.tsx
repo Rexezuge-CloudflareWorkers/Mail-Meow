@@ -8,15 +8,17 @@ import SpaViewRouter from './components/layout/SpaViewRouter';
 import MailboxesView from './components/views/MailboxesView';
 import ProcessingView from './components/views/ProcessingView';
 import HelpView from './components/views/HelpView';
-import { useNotice } from '@rexezuge/web';
+import { useCurrentUser, useNotice, useSpaLanguage } from '@rexezuge/web';
 import type { Notice as NoticeData } from '@rexezuge/web';
-import { useCurrentUser } from './hooks/useCurrentUser';
 import { useMailboxes } from './hooks/useMailboxes';
 import { useApiKeys } from './hooks/useApiKeys';
-import { useSpaLanguage } from './hooks/useSpaLanguage';
 import type { SpaView } from './types';
 import { providerMethod } from './lib/providers';
+import { apiClient } from './lib/api';
+import { spaI18n } from './i18n';
 import * as appSvc from './services/applicationService';
+import { updatePreferredLanguage } from './services/userService';
+import type { CurrentUser } from './types';
 
 /**
  * Reads the OAuth2 result the callback redirected back with.
@@ -44,7 +46,9 @@ export default function SpaApp() {
   const [view, setView] = useState<SpaView>('mailboxes');
   const [isBusy, setIsBusy] = useState(false);
   const { notice, showNotice } = useNotice({ initial: getInitialNotice(t) });
-  const { user, setUser, authorized, loadCurrentUser } = useCurrentUser();
+  // Any failure to read the account renders the sign-in screen, as it always has: Access fronts every `/user/*`
+  // request, so a 401 or 403 is the common failure and the screen offers the way back.
+  const { user, loading: userLoading } = useCurrentUser<CurrentUser>(apiClient);
   const mailboxes = useMailboxes({ setIsBusy, showNotice });
   const {
     applications,
@@ -58,23 +62,41 @@ export default function SpaApp() {
     editApplication,
   } = mailboxes;
   const { apiKeys, keyName, setKeyName, keyExpiryDays, setKeyExpiryDays, createdApiKey, setCreatedApiKey, loadApiKeys } = useApiKeys();
-  const { language, languageStatus, languagePending, handleLanguageChange } = useSpaLanguage({ user, showNotice, setUser });
+  const {
+    language,
+    status: languageStatus,
+    pending: languagePending,
+    changeLanguage,
+  } = useSpaLanguage({
+    preferred: user?.preferredLanguage,
+    supported: spaI18n.supported,
+    storageKey: spaI18n.storageKey,
+    runtime: spaI18n,
+    persist: updatePreferredLanguage,
+  });
 
   useEffect(() => {
-    loadCurrentUser()
-      .then(async (me) => {
-        if (!me) return;
-        try {
-          await loadApplications();
-        } catch (error: unknown) {
-          // A failure listing applications is not an authentication failure. This
-          // used to call setAuthorized(false), bouncing an already-authenticated
-          // user to the Unauthorized screen with no error shown at all.
-          showNotice('error', error instanceof Error ? error.message : t('notice.loadFailed', 'Load Failed'));
-        }
-      })
-      .catch(() => {});
-  }, [loadCurrentUser, loadApplications, showNotice, t]);
+    if (languageStatus === 'error') showNotice('error', 'Unable To Load Language.');
+  }, [languageStatus, showNotice]);
+
+  const handleLanguageChange = useCallback(
+    (tag: string) => {
+      void changeLanguage(tag).then((saved) => {
+        if (!saved) showNotice('error', 'Unable To Save Language.');
+      });
+    },
+    [changeLanguage, showNotice],
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    loadApplications().catch((error: unknown) => {
+      // A failure listing applications is not an authentication failure. This
+      // used to call setAuthorized(false), bouncing an already-authenticated
+      // user to the Unauthorized screen with no error shown at all.
+      showNotice('error', error instanceof Error ? error.message : t('notice.loadFailed', 'Load Failed'));
+    });
+  }, [user, loadApplications, showNotice, t]);
 
   useEffect(() => {
     // `t` is deliberately not a dependency: its identity changes on every locale
@@ -93,7 +115,6 @@ export default function SpaApp() {
       const payload =
         connectionMethod === 'oauth2'
           ? {
-              applicationId: applicationForm.applicationId,
               displayName: applicationForm.displayName,
               providerId: applicationForm.providerId,
               connectionMethod,
@@ -101,7 +122,6 @@ export default function SpaApp() {
               clientSecret: applicationForm.clientSecret,
             }
           : {
-              applicationId: applicationForm.applicationId,
               displayName: applicationForm.displayName,
               providerId: applicationForm.providerId,
               connectionMethod,
@@ -109,7 +129,8 @@ export default function SpaApp() {
               secretAccessKey: applicationForm.secretAccessKey,
               topicArn: applicationForm.topicArn,
             };
-      const data = applicationForm.applicationId ? await appSvc.updateApplication(payload) : await appSvc.createApplication(payload);
+      const { applicationId } = applicationForm;
+      const data = applicationId ? await appSvc.updateApplication({ ...payload, applicationId }) : await appSvc.createApplication(payload);
       showNotice(
         'success',
         applicationForm.applicationId
@@ -204,7 +225,7 @@ export default function SpaApp() {
     [selectedApplicationId, loadApiKeys, showNotice, t],
   );
 
-  if (authorized === null) {
+  if (userLoading) {
     return (
       <div className="min-h-screen bg-[#101319] text-white flex items-center justify-center">
         <div className="h-12 w-12 rounded-full border-2 border-[#6ee7b7] border-t-transparent animate-spin" />
@@ -212,7 +233,7 @@ export default function SpaApp() {
     );
   }
 
-  if (!authorized || !user) {
+  if (!user) {
     return <Unauthorized />;
   }
 

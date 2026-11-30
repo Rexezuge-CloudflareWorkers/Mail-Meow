@@ -17,3 +17,4 @@
  */
 export * from './ApiKeyUtil';
 export * from './BaseUrlUtil';
+export * from './ErrorLogging';

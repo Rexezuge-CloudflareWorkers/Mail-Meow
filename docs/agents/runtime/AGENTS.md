@@ -25,14 +25,17 @@ Scope: Wrangler bindings, build output, env vars. Parent index: `../../../AGENTS
 - `scripts/ops/change-email.ts` — change a user's sign-in address. Wraps `UserIdentityService.setPrimaryEmail`'s three statements in the same order, takes a `wrangler d1 export` backup first (skippable with `--no-backup`), and refuses (rather than half-applying) when the target address is already a live login for another account. Supports `--dry-run` and `--remote`; interpolates nothing outside a pattern allow-list.
   - `--config` is required in practice on a clean checkout: `wrangler.jsonc` is gitignored and per-deployer, and `wrangler.template.jsonc` cannot be substituted because its placeholder `database_id` takes precedence over the `--db` name (wrangler then 404s on `00000000-…`). For ops-only D1 work, write a minimal config with the real `database_id` to `.wrangler/` (gitignored) and pass `--config .wrangler/<name>.jsonc` — do **not** leave a half-populated `wrangler.jsonc` at the repo root, because `wrangler deploy` would then omit the DO/KV/Secrets Store bindings.
 
-## Deploy and backup scripts
+## Deploy and backup tooling
 
-`scripts/` mirrors the shared layout used by the sibling Workers:
+Deploy, backup, migration-lock and SPA-shell tooling is the `rexezuge` CLI (`@rexezuge/cli`) driven by `.rexezuge.jsonc`; `.github/workflows/*.yml` are thin callers of the SDK's reusable workflows (`worker-ci`, `worker-cd`, `backup-d1`, `backup-main`, `upstream-sync`, `version-update`). Change behaviour there or in the manifest, not by re-vendoring a script.
 
-- `scripts/deploy/prepare-wrangler-config.ts` materializes `wrangler.jsonc` from `WRANGLER_JSONC` (or the committed template), applies `WRANGLER_PATCH_JSON` / `WRANGLER_VARS_PATCH_JSON`, requires the config to cover every template binding and var, and provisions placeholder D1/KV/Secrets Store ids. It publishes a `created` step output — the backup workflow uses it to refuse to export a database this run just created. The shared logic lives in `scripts/lib/wrangler-config/`.
-- `scripts/deploy/init-secrets.ts` creates only the Secrets Store entries the template declares; unknown names fail rather than silently provisioning an unusable value.
-- `scripts/build/` writes the `spa-shell.ts` stub on `postinstall` and verifies a built shell matches `apps/web/dist/` (`pnpm run verify:spa-shell`).
-- `scripts/backup/` backs up `mail-meow-db` daily; see `docs/db-backup-recovery.md` for the full secret list and restore playbooks.
+- `rexezuge prepare-wrangler` (`pnpm run prepare-config`) materializes `wrangler.jsonc` from `WRANGLER_JSONC` (or the committed template), applies `WRANGLER_PATCH_JSON` / `WRANGLER_VARS_PATCH_JSON`, and provisions placeholder D1/KV/Secrets Store ids. The backup workflow uses its `created` output to refuse to export a database this run just created.
+- `scripts/deploy/check-wrangler-coverage.ts` is the `pre-deploy` input of `continuous-deployment.yml`: the materialized config must carry every binding, Durable Object class, migration class and var the template declares (presence only, never the value). TODO(sdk): `prepare-wrangler` used to carry this check and 1.17.0 does not; proposed fix is to bring it back into the CLI behind the manifest so this file goes.
+- `rexezuge init-secrets` creates only the Secrets Store entries the config declares.
+- `rexezuge spa-shell ensure|verify` writes the `spa-shell.ts` stub on `postinstall` and verifies a built shell (`pnpm run verify:spa-shell`).
+- `rexezuge migrations verify|lock` checks the `migrations/migrations.lock.json` array of `{ name, sha256 }`. Migrations are immutable; a new one needs a new file and `pnpm run migrations:lock`.
+- `rexezuge god-files --fail-on-hard` and `rexezuge locales validate` are the CI gates for file size and the locale bundles.
+- `rexezuge backup d1 …` backs up `mail-meow-db` daily; see `docs/db-backup-recovery.md` for the full secret list and restore playbooks.
 
 Backup secrets: `BACKUP_ENCRYPTION_KEY` is **required** once any destination is configured, and the run fails closed without it. Destinations are optional: S3 (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, optional `S3_REGION` / `S3_ENDPOINT`) and WebDAV (`WEBDAV_URL`, `WEBDAV_USER`, `WEBDAV_PASSWORD`, optional `WEBDAV_VENDOR` / `WEBDAV_BASE_PATH`). `BACKUP_RETENTION_DAYS` defaults to 30. With no destination configured every backup job skips and the workflow stays green.
 

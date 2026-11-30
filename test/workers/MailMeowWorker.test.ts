@@ -42,7 +42,7 @@ describe('MailMeowWorker', () => {
       await worker.fetch(new Request('https://mail.example.com/'), env, executionContext);
       await worker.fetch(new Request('https://mail.example.com/'), env, executionContext);
 
-      const reported = warn.mock.calls.map((call) => String(call[0]));
+      const reported = warn.mock.calls.map((call) => call.map(String).join(' '));
       expect(reported.filter((line) => line.includes('MAX_APPLICATIONS_PER_USE'))).toHaveLength(1);
     });
 
@@ -55,7 +55,7 @@ describe('MailMeowWorker', () => {
       await worker.fetch(new Request('https://mail.example.com/'), { DB: {}, TYPO_HERE: '1' } as unknown as Env, executionContext);
       await worker.fetch(new Request('https://mail.example.com/'), { DB: {}, OTHER_TYPO: '1' } as unknown as Env, executionContext);
 
-      const reported = warn.mock.calls.map((call) => String(call[0])).join('\n');
+      const reported = warn.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
       expect(reported).toContain('TYPO_HERE');
       expect(reported).toContain('OTHER_TYPO');
     });

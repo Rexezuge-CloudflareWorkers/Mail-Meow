@@ -2,6 +2,7 @@ import { OAuth2AccessTokenRefreshStatusDAO } from '@mail-meow/backend-data/dao';
 import { createD1SessionEnv } from '@mail-meow/backend-runtime/base';
 import { createRequestScope, Tokens } from '@mail-meow/backend-services/composition';
 import { BACKGROUND_TASK_TYPE_OAUTH2_REFRESH } from '@mail-meow/shared/constants';
+import { logError } from '@mail-meow/shared/utils';
 import { ErrorSanitizationUtil, TimestampUtil } from '@rexezuge/shared';
 import { IScheduledTask } from './MailMeowScheduledTask';
 import type { TaskRunSummary } from './MailMeowScheduledTask';
@@ -50,7 +51,7 @@ class OAuth2AccessTokenRefreshTask extends IScheduledTask<OAuth2AccessTokenRefre
         // persisted to D1 and served back through the task-runs API.
         const reason: string = ErrorSanitizationUtil.sanitizeErrorForLogging(error);
         failures.push(`${applicationId}: ${reason}`);
-        console.error(`Failed to refresh OAuth2 access token for application ${applicationId}:`, reason);
+        logError('error', `Failed to refresh OAuth2 access token for application ${applicationId}`, error);
       }
     }
 

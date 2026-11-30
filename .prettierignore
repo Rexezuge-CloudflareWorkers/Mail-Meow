@@ -2,6 +2,7 @@ node_modules
 dist
 coverage
 coverage-integration
+coverage-web
 .wrangler
 pnpm-lock.yaml
 

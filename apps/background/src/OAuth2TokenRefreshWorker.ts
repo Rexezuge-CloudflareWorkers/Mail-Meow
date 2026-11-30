@@ -5,6 +5,7 @@ import { createD1SessionEnv } from '@mail-meow/backend-runtime/base';
 import type { ConnectedApplication, OAuth2Credentials } from '@mail-meow/shared/model';
 import { TimestampUtil } from '@rexezuge/shared';
 import { ErrorSanitizationUtil } from '@rexezuge/shared';
+import { logError } from '@mail-meow/shared/utils';
 import { BadRequestError, DefaultInternalServerError, NotFoundError, ProviderApiNonRetryableError } from '@rexezuge/errors';
 import { AppConfigReader } from '@mail-meow/backend-runtime/config';
 import { PROVIDER_STRATEGIES } from '@mail-meow/provider-clients';
@@ -73,7 +74,7 @@ class OAuth2TokenRefreshWorker extends AbstractDurableObjectWorker<Env> {
             : 500;
       // The error can carry a provider Authorization header, an auth code, or a
       // token-in-URL, so it is redacted rather than logged raw.
-      if (status >= 500) console.error('OAuth2 token operation failed:', ErrorSanitizationUtil.sanitizeErrorForLogging(error));
+      if (status >= 500) logError('error', 'OAuth2 token operation failed', error);
       // 5xx detail is redacted before it leaves the Durable Object. The log line
       // above is redacted too, so the two are safe to read independently.
       const message: string = status >= 500 ? DefaultInternalServerError.message : ErrorSanitizationUtil.sanitizeErrorForLogging(error);
@@ -195,10 +196,7 @@ class OAuth2TokenRefreshWorker extends AbstractDurableObjectWorker<Env> {
     try {
       return await strategy.resolveProfileEmail(accessToken, { timeoutMs: this.getConfig().providerRequestTimeoutMs });
     } catch (error: unknown) {
-      console.warn(
-        `Could not resolve provider mailbox for application ${application.applicationId}:`,
-        ErrorSanitizationUtil.sanitizeErrorForLogging(error),
-      );
+      logError('warn', `Could not resolve provider mailbox for application ${application.applicationId}`, error);
       return application.userEmail;
     }
   }

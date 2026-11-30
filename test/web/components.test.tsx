@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Notice from '~/components/shared/Notice';
-import { LanguageSelector } from '~/components/shared/LanguageSelector';
 import Header from '~/components/shared/Header';
 
 describe('Notice', () => {
@@ -44,41 +43,6 @@ describe('Notice', () => {
   });
 });
 
-describe('LanguageSelector', () => {
-  it('exposes a single accessible name', () => {
-    // Previously the control had both an sr-only <span> and an aria-label with
-    // identical text, so its accessible name was announced twice.
-    render(<LanguageSelector value="en" onChange={() => undefined} label="Language" />);
-
-    const select = screen.getByRole('combobox', { name: 'Language' });
-    expect(select).toBeInTheDocument();
-    // Exactly one accessible name: the control carries an aria-label and renders
-    // no wrapping <label> or sr-only duplicate.
-    expect(select.getAttributeNames()).toContain('aria-label');
-    expect(select.closest('label')).toBeNull();
-    expect(select.querySelectorAll('.sr-only')).toHaveLength(0);
-  });
-
-  it('renders one option per supported language', async () => {
-    const onChange = vi.fn();
-    render(<LanguageSelector value="en" onChange={onChange} label="Language" />);
-
-    const select = screen.getByRole('combobox');
-    expect(select.querySelectorAll('option').length).toBeGreaterThan(1);
-
-    await userEvent.selectOptions(select, 'de');
-    expect(onChange).toHaveBeenCalledWith('de');
-  });
-
-  it('pins the control to an Unknown option when the language cannot be resolved', () => {
-    render(<LanguageSelector value="unknown" onChange={() => undefined} label="Language" />);
-
-    const select = screen.getByRole('combobox');
-    expect(select).toBeDisabled();
-    expect(select).toHaveValue('unknown');
-  });
-});
-
 describe('Header', () => {
   const user = { email: 'me@example.com', preferredLanguage: 'en', limits: {} } as never;
 
@@ -112,5 +76,20 @@ describe('Header', () => {
     // A <label> wrapping a control that already has an accessible name produced
     // nested labels, which is invalid HTML.
     expect(container.querySelector('label')).toBeNull();
+  });
+
+  it('offers every language through the kit selector, and pins it when the language is unknown', async () => {
+    const onLanguageChange = vi.fn();
+    const { rerender } = render(
+      <Header user={user} view="mailboxes" onViewChange={() => undefined} language="en" onLanguageChange={onLanguageChange} />,
+    );
+
+    const select = screen.getByRole('combobox', { name: 'Select Language' });
+    expect(select.querySelectorAll('option')).toHaveLength(12);
+    await userEvent.selectOptions(select, 'de');
+    expect(onLanguageChange).toHaveBeenCalledWith('de');
+
+    rerender(<Header user={user} view="mailboxes" onViewChange={() => undefined} language="unknown" onLanguageChange={onLanguageChange} />);
+    expect(screen.getByRole('combobox', { name: 'Select Language' })).toBeDisabled();
   });
 });

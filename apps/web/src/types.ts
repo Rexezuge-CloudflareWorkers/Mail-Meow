@@ -1,56 +1,17 @@
-export type ProviderId = 'google-gmail' | 'microsoft-outlook' | 'amazon-sns';
+import type { ApiKeyMetadataDto, ApplicationDto, BackgroundTaskRunDto, CurrentUserDto } from '@mail-meow/contracts';
 
-export interface CurrentUser {
-  /**
-  The stable account id. The address below is a mutable attribute of it.
-  */
-  id: string;
-  /**
-  The address the account currently signs in with.
-  */
-  email: string;
-  preferredLanguage?: string | null;
-  limits: {
-    maxApplicationsPerUser: number;
-    maxApiKeysPerApplication: number;
-    defaultApiKeyExpiryDays: number;
-    maxApiKeyExpiryDays: number;
-  };
-}
+/**
+ * The wire shapes are the contract's (`@mail-meow/contracts`), so a renamed field
+ * fails typecheck here instead of in a browser.
+ */
+export type ProviderId = ApplicationDto['providerId'];
 
-export interface ConnectedApplication {
-  applicationId: string;
-  userEmail: string;
-  displayName: string;
-  providerId: ProviderId;
-  connectionMethod: 'oauth2' | 'access-keys';
-  status: 'draft' | 'connected';
-  oauth2RedirectUri?: string;
-  createdAt: number;
-  updatedAt: number;
-}
+export type CurrentUser = CurrentUserDto;
 
-export interface ApplicationApiKey {
-  apiKeyId: string;
-  applicationId: string;
-  name: string;
-  keyPrefix: string;
-  keyLastFour: string;
-  createdAt: number;
-  expiresAt: number;
-  lastUsedAt?: number | null;
-}
+export type ConnectedApplication = ApplicationDto;
 
-export interface BackgroundTaskRun {
-  runId: string;
-  taskType: string;
-  applicationId: string | null;
-  status: string;
-  itemsProcessed: number;
-  itemsFailed: number;
-  summary: string | null;
-  startedAt: number;
-  completedAt: number | null;
-}
+export type ApplicationApiKey = ApiKeyMetadataDto;
+
+export type BackgroundTaskRun = BackgroundTaskRunDto;
 
 export type SpaView = 'mailboxes' | 'processing' | 'help';

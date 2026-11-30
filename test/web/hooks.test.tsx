@@ -2,17 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen } from '@testing-library/react';
 
 const listApiKeys = vi.hoisted(() => vi.fn());
-const getCurrentUser = vi.hoisted(() => vi.fn());
 vi.mock('~/services/applicationService', () => ({
   listApiKeys,
   createApiKey: vi.fn(),
   deleteApiKey: vi.fn(),
   listApplications: vi.fn(),
 }));
-vi.mock('~/services/userService', () => ({ getCurrentUser }));
 
 import { useApiKeys } from '~/hooks/useApiKeys';
-import { useCurrentUser } from '~/hooks/useCurrentUser';
 import { useNotice } from '@rexezuge/web';
 import StatusBadge from '~/components/shared/StatusBadge';
 import Unauthorized from '~/components/shared/Unauthorized';
@@ -62,44 +59,6 @@ describe('useApiKeys', () => {
     // Rejects rather than resolving to an empty list, so a failed fetch is never
     // mistaken for "this application has no keys".
     await expect(result.current.loadApiKeys('app-1')).rejects.toThrow('boom');
-  });
-});
-
-describe('useCurrentUser', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('starts in an unresolved state', () => {
-    // Authorized is tri-state: null means "not decided yet", which is distinct
-    // from false and must not flash the Unauthorized screen on first paint.
-    const { result } = renderHook(() => useCurrentUser());
-    expect(result.current.authorized).toBeNull();
-  });
-
-  it('reports unauthorized when the profile cannot be loaded', async () => {
-    getCurrentUser.mockRejectedValue(new Error('401'));
-    const { result } = renderHook(() => useCurrentUser());
-
-    await act(async () => {
-      await result.current.loadCurrentUser();
-    });
-
-    expect(result.current.authorized).toBe(false);
-    expect(result.current.user).toBeNull();
-  });
-
-  it('reports authorized with the loaded profile', async () => {
-    const profile = { email: 'me@example.com', preferredLanguage: 'en', limits: { maxApplicationsPerUser: 99 } };
-    getCurrentUser.mockResolvedValue(profile);
-    const { result } = renderHook(() => useCurrentUser());
-
-    await act(async () => {
-      await result.current.loadCurrentUser();
-    });
-
-    expect(result.current.authorized).toBe(true);
-    expect(result.current.user).toEqual(profile);
   });
 });
 

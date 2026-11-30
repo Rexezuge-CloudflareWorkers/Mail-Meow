@@ -22,14 +22,8 @@ import { defineUnitVitestConfig } from '@rexezuge/tooling/vitest';
  */
 export default defineUnitVitestConfig({
   scope: '@mail-meow',
-  /**
-   * Every workspace package, plus `background` — which the factory resolves to
-   * `apps/background/src` because it is an app rather than a package.
-   *
-   * `api` is absent: `apps/api` is reached through the `@/` alias, not by
-   * package name.
-   */
-  packages: ['shared', 'backend-data', 'backend-runtime', 'backend-services', 'provider-clients', 'background'],
+  // The workspace aliases come from the manifest's `layers` (`@mail-meow/<dir>` to `<dir>/src`), so a new package
+  // needs a layer rather than an entry here. `apps/api` is reached through the `@/` alias.
   root: new URL('.', import.meta.url).href,
   setupFiles: ['test/setup/backend.ts'],
   /**

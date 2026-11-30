@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@rexezuge/web": "1.9.4",
+    "@mail-meow/contracts": "workspace:*",
+    "@rexezuge/web": "catalog:",
     "clsx": "2.1.1",
     "i18next": "^27.2.2",
     "lucide-react": "1.77.0",

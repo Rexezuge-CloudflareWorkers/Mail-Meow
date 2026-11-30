@@ -1,6 +1,6 @@
 import { CONNECTED_APPLICATION_STATUS_CONNECTED, CONNECTION_METHOD_OAUTH2 } from '@mail-meow/shared/constants';
 import { TimestampUtil } from '@rexezuge/shared';
-import { BaseDAO } from './BaseDAO';
+import { BaseDAO } from '@rexezuge/d1';
 
 const STATUS_COLUMNS =
   'application_id, access_token_expires_at, last_refresh_started_at, last_refresh_succeeded_at, last_refresh_failed_at, last_error, created_at, updated_at';

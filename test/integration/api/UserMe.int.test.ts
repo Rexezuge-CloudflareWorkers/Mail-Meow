@@ -18,7 +18,7 @@ describe('User me API', () => {
   it('updates preferredLanguage and returns normalized tag', async () => {
     const response: Response = await SELF.fetch('http://localhost/user/me', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
       body: JSON.stringify({ preferredLanguage: 'de' }),
     });
     expect(response.status).toBe(200);
@@ -29,7 +29,7 @@ describe('User me API', () => {
   it('rejects unsupported language', async () => {
     const response: Response = await SELF.fetch('http://localhost/user/me', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
       body: JSON.stringify({ preferredLanguage: 'xx-invalid' }),
     });
     expect(response.status).toBe(400);

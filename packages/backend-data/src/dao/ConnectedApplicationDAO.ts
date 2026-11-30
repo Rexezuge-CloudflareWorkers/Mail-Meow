@@ -4,7 +4,6 @@ import {
   CONNECTION_METHOD_OAUTH2,
 } from '@mail-meow/shared/constants';
 import type { ConnectedApplicationStatus } from '@mail-meow/shared/constants';
-import { decryptSecret, encryptSecret } from '@rexezuge/d1';
 import { DatabaseError } from '@rexezuge/errors';
 import type {
   AccountIdentity,
@@ -15,7 +14,7 @@ import type {
   OAuth2Credentials,
 } from '@mail-meow/shared/model';
 import { TimestampUtil, UUIDUtil } from '@rexezuge/shared';
-import { EncryptedDAO } from './BaseDAO';
+import { EncryptedDAO } from '@rexezuge/d1';
 
 /**
  * `user_email` is selected twice on purpose.
@@ -66,7 +65,7 @@ class ConnectedApplicationDAO extends EncryptedDAO {
   ): Promise<ConnectedApplicationMetadata> {
     const now: number = TimestampUtil.getCurrentUnixTimestampInSeconds();
     const applicationId: string = UUIDUtil.getRandomUUID();
-    const envelope = await encryptSecret(JSON.stringify(credentials), this.masterKey);
+    const envelope = await this.sealJson(credentials);
     // `user_email` stores the frozen anchor, not the login address: it is the
     // foreign key target, and the anchor never moves.
     await this.run(
@@ -138,7 +137,7 @@ class ConnectedApplicationDAO extends EncryptedDAO {
     status: string,
   ): Promise<ConnectedApplicationMetadata | undefined> {
     const now: number = TimestampUtil.getCurrentUnixTimestampInSeconds();
-    const envelope = await encryptSecret(JSON.stringify(credentials), this.masterKey);
+    const envelope = await this.sealJson(credentials);
     const owner: { sql: string; bindings: string[] } = ownerClause('', user.id, user.anchorEmail);
     await this.run(
       `
@@ -173,7 +172,7 @@ class ConnectedApplicationDAO extends EncryptedDAO {
       ...(application.credentials as OAuth2Credentials),
       refreshToken,
     };
-    const envelope = await encryptSecret(JSON.stringify(credentials), this.masterKey);
+    const envelope = await this.sealJson(credentials);
     const now: number = TimestampUtil.getCurrentUnixTimestampInSeconds();
     await this.run(
       `
@@ -200,7 +199,7 @@ class ConnectedApplicationDAO extends EncryptedDAO {
       ...(application.credentials as OAuth2Credentials),
       refreshToken,
     };
-    const envelope = await encryptSecret(JSON.stringify(credentials), this.masterKey);
+    const envelope = await this.sealJson(credentials);
     await this.run('UPDATE connected_applications SET encrypted_credentials = ?, credentials_iv = ? WHERE application_id = ?', [
       envelope.ciphertext,
       envelope.iv,
@@ -240,17 +239,14 @@ class ConnectedApplicationDAO extends EncryptedDAO {
    * Decrypt a row's credential blob.
    *
    * The `encrypted_credentials` / `credentials_iv` pair is the storage form of
-   * `encryptSecret`'s envelope — same AES-GCM, same 96-bit random IV, same
+   * the kit's `seal` envelope — same AES-GCM, same 96-bit random IV, same
    * base64 — so a value written before this repo adopted the kit decrypts
    * unchanged. The names differ (`encrypted` → `ciphertext`) and that is the
    * only difference: the column is unchanged, so no migration runs and no
    * stored credential is orphaned.
    */
   private async toApplication(row: ConnectedApplicationInternal): Promise<ConnectedApplication> {
-    const decryptedCredentials: string = await decryptSecret(
-      { ciphertext: row.encrypted_credentials, iv: row.credentials_iv },
-      this.masterKey,
-    );
+    const decryptedCredentials: string = await this.open({ ciphertext: row.encrypted_credentials, iv: row.credentials_iv });
     return {
       ...this.toMetadata(row),
       credentials: JSON.parse(decryptedCredentials) as ConnectedApplicationCredentials,

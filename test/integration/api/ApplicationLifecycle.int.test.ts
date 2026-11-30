@@ -15,7 +15,7 @@ function request(path: string, init: RequestInit = {}): Promise<Response> {
 function json(path: string, method: string, body: unknown): Promise<Response> {
   return request(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost' },
     body: JSON.stringify(body),
   });
 }
