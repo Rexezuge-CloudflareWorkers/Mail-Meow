@@ -182,14 +182,16 @@ describe('Auth boundary', () => {
     expect(response.status).toBe(401);
   });
 
-  it('rejects a delivery request with no body content', async () => {
+  // The key is authenticated before the body is validated, so a caller without a valid key learns nothing about the
+  // schema: the 400s for a missing body or a bad recipient are covered behind a valid key in `test/api-worker.test.ts`.
+  it('answers 401, not a validation error, for an unknown key with no body content', async () => {
     const response = await json('/api/mm_does_not_exist/email', 'POST', { to: 'recipient@example.com', subject: 'Hello' });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(401);
   });
 
-  it('rejects an invalid recipient address', async () => {
+  it('answers 401, not a validation error, for an unknown key with an invalid recipient', async () => {
     const response = await json('/api/mm_does_not_exist/email', 'POST', { to: 'not-an-email', subject: 'Hello', text: 'body' });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(401);
   });
 
   it('requires both code and state on the OAuth2 callback', async () => {
