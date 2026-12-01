@@ -28,7 +28,7 @@ class ApiKeyService {
    * caller holding an invalid key must not be able to tell "no such key" from
    * "key exists but its application is gone".
    */
-  async resolveApplication(apiKey: string | undefined): Promise<ConnectedApplication> {
+  async resolveKey(apiKey: string | undefined): Promise<{ application: ConnectedApplication; apiKeyId: string }> {
     if (!apiKey) {
       throw new UnauthorizedError('API key is required.');
     }
@@ -44,7 +44,7 @@ class ApiKeyService {
     if (!application) {
       throw new UnauthorizedError('The API key is not connected to an application.');
     }
-    return application;
+    return { application, apiKeyId: keyMetadata.apiKeyId };
   }
 
   async listApiKeys(applicationId: string, user: AccountIdentity): Promise<ApplicationApiKeyMetadata[]> {
