@@ -26,7 +26,6 @@ export function formatExpiryTimestamp(timestampSeconds: number | null | undefine
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `Expires in ${diffHours}h`;
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `Expires in ${diffDays}d`;
   if (diffDays < 30) return `Expires in ${diffDays}d`;
   return `Expires ${date.toLocaleDateString(resolveLocale(lng))}`;
 }
