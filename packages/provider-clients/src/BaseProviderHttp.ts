@@ -35,6 +35,9 @@ function isRetryableHttpStatus(status: number): boolean {
   return status === 408 || status === 409 || status === 425 || status === 429 || status >= 500;
 }
 
+// `Response.statusText` and an extracted error detail are both empty strings in
+// the ordinary case, not `undefined`. A parameter default would not cover them.
+// eslint-disable-next-line unicorn/prefer-default-parameters
 function buildProviderApiError(request: ProviderRequest, status: number, statusText: string, detail: string): Error {
   const message: string = `${request.providerName} ${request.operation} failed (${status.toString()}): ${detail || statusText || 'unknown error'}`;
   return isRetryableHttpStatus(status) ? new ProviderApiRetryableError(message) : new ProviderApiNonRetryableError(message);

@@ -50,7 +50,6 @@ export default function SpaApp() {
   // other error (a 503 is not "signed out"), the shell once there is a user.
   const me = useCurrentUser<CurrentUser>(apiClient);
   const { user } = me;
-  const mailboxes = useMailboxes({ setIsBusy, showNotice });
   const {
     applications,
     selectedApplicationId,
@@ -61,7 +60,7 @@ export default function SpaApp() {
     loadApplications,
     resetForm,
     editApplication,
-  } = mailboxes;
+  } = useMailboxes({ setIsBusy, showNotice });
   const { apiKeys, keyName, setKeyName, keyExpiryDays, setKeyExpiryDays, createdApiKey, setCreatedApiKey, loadApiKeys } = useApiKeys();
   const {
     language,

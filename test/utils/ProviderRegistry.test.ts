@@ -18,9 +18,9 @@ function extractMimeBoundary(rawMessage: string): string {
   return match![1];
 }
 
-/** Pulls the request body of the nth fetch call. */
-function requestBody(fetchMock: ReturnType<typeof vi.fn>, index: number): unknown {
-  return JSON.parse(fetchMock.mock.calls[index][1].body as string) as unknown;
+/** Pulls the request body of the first fetch call. */
+function requestBody(fetchMock: ReturnType<typeof vi.fn>): unknown {
+  return JSON.parse(fetchMock.mock.calls[0][1].body as string) as unknown;
 }
 
 describe('provider registry', () => {
@@ -62,7 +62,7 @@ describe('gmail strategy', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][0]).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
-    const rawMessage: string = decodeBase64Url((requestBody(fetchMock, 0) as { raw: string }).raw);
+    const rawMessage: string = decodeBase64Url((requestBody(fetchMock) as { raw: string }).raw);
     expect(rawMessage).toContain('Content-Type: text/plain; charset=utf-8');
     expect(rawMessage).not.toContain('multipart/alternative');
     expect(rawMessage).toContain('Message body');
@@ -83,7 +83,7 @@ describe('gmail strategy', () => {
       accessToken: 'token',
     });
 
-    const rawMessage: string = decodeBase64Url((requestBody(fetchMock, 0) as { raw: string }).raw);
+    const rawMessage: string = decodeBase64Url((requestBody(fetchMock) as { raw: string }).raw);
     const boundary: string = extractMimeBoundary(rawMessage);
     expect(rawMessage).toContain(`Content-Type: multipart/alternative; boundary="${boundary}"`);
     expect(rawMessage).toContain(`--${boundary}\r\nContent-Type: text/plain; charset=utf-8`);
@@ -107,7 +107,7 @@ describe('gmail strategy', () => {
       accessToken: 'token',
     });
 
-    const rawMessage: string = decodeBase64Url((requestBody(fetchMock, 0) as { raw: string }).raw);
+    const rawMessage: string = decodeBase64Url((requestBody(fetchMock) as { raw: string }).raw);
     expect(rawMessage).toContain('Content-Type: text/html; charset=utf-8');
     expect(rawMessage).toContain('<p>Hello <strong>world</strong></p>');
     expect(rawMessage).toContain('Hello world');
@@ -202,7 +202,7 @@ describe('gmail strategy', () => {
       accessToken: 'token',
     });
 
-    const rawMessage: string = decodeBase64Url((requestBody(fetchMock, 0) as { raw: string }).raw);
+    const rawMessage: string = decodeBase64Url((requestBody(fetchMock) as { raw: string }).raw);
     expect(rawMessage).not.toMatch(/^Bcc:/m);
   });
 });
@@ -230,7 +230,7 @@ describe('outlook strategy', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('https://graph.microsoft.com/v1.0/me/sendMail');
-    const payload = requestBody(fetchMock, 0) as { message: { body: { contentType: string; content: string } } };
+    const payload = requestBody(fetchMock) as { message: { body: { contentType: string; content: string } } };
     expect(payload.message.body).toEqual({ contentType: 'Text', content: 'Message body' });
   });
 
@@ -246,7 +246,7 @@ describe('outlook strategy', () => {
       accessToken: 'token',
     });
 
-    const payload = requestBody(fetchMock, 0) as { message: { body: { contentType: string; content: string } } };
+    const payload = requestBody(fetchMock) as { message: { body: { contentType: string; content: string } } };
     expect(payload.message.body).toEqual({ contentType: 'HTML', content: '<p>Message body</p>' });
   });
 

@@ -43,6 +43,21 @@ export default tseslint.config(
   }),
 
   /**
+   * The tree writes multi-line prose comments as JSDoc, with the leading `*` and
+   * shared indentation. Unicorn 78 taught
+   * `no-asterisk-prefix-in-documentation-comments` to strip both, which flags every
+   * one of them; its fixer rewrites them into indentation-free block comments and
+   * is pure churn against the comment convention this repo already documents for
+   * `unicorn/single-line-block-comment-style` below. Keep the convention.
+   */
+  {
+    files: ['**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    rules: {
+      'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
+    },
+  },
+
+  /**
    * React Hooks, for the SPA.
    *
    * The kit deliberately does not ship this plugin — it would take the kit out of
