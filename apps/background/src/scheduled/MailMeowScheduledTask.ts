@@ -5,18 +5,6 @@ import type { TaskRunRecorder } from '@rexezuge/runtime';
 import { ErrorSanitizationUtil } from '@rexezuge/shared';
 
 /**
- * `handle`'s parameters, taken from the base rather than written out.
- *
- * The kit types them structurally (`ScheduledControllerLike`,
- * `ExecutionContextLike`) and does not export those names, because they exist so
- * `runtime` can typecheck without `@cloudflare/workers-types` installed.
- * `Parameters<...['handle']>` reads them off the public class without
- * re-declaring a second, near-identical shape here that could drift.
- */
-type HandleEvent<TEnv extends ScheduledTaskEnv> = Parameters<AbstractScheduledTask<TEnv>['handle']>[0];
-type HandleContext<TEnv extends ScheduledTaskEnv> = Parameters<AbstractScheduledTask<TEnv>['handle']>[2];
-
-/**
  * The binding a cron task needs to open a D1 session.
  *
  * Structural rather than a generated `Env`, for the same reason the kit's base is
@@ -39,28 +27,6 @@ interface ScheduledTaskEnv {
  */
 abstract class MailMeowScheduledTask<TEnv extends ScheduledTaskEnv = ScheduledTaskEnv> extends AbstractScheduledTask<TEnv> {
   /**
-   * The invocation's `env`, captured for {@link createRunRecorder}.
-   *
-   * The kit's Factory Method takes no arguments — it is called from `handle`
-   * before `handleScheduledTask`, so a subclass that needs the binding has no
-   * other way to reach it. Storing it on the instance is safe *because* a task
-   * instance is created fresh per run by `TaskRegistry` and discarded when the
-   * run ends: there is no second `handle` to interleave with, and no cross-request
-   * state to leak. Set for the duration of `handle` and cleared in a `finally`, so
-   * a settled task does not retain a binding object.
-   */
-  private invocationEnv: unknown;
-
-  public override async handle(event: HandleEvent<TEnv>, env: TEnv, ctx: HandleContext<TEnv>): Promise<void> {
-    this.invocationEnv = env;
-    try {
-      await super.handle(event, env, ctx);
-    } finally {
-      this.invocationEnv = undefined;
-    }
-  }
-
-  /**
    * How a caught error becomes the `errorMessage` written to the run record.
    *
    * Sanitized, and deliberately the *same* string the log line uses. The raw
@@ -78,12 +44,13 @@ abstract class MailMeowScheduledTask<TEnv extends ScheduledTaskEnv = ScheduledTa
   /**
    * Factory Method for the recorder, satisfied with this repo's DAO.
    *
-   * `null` when the environment has no `DB`. A task that cannot record still
-   * runs: a missing binding is a deployment mistake, and the run-record table is
-   * not where to discover it.
+   * The kit hands the invocation's `env` to the factory, so the binding reaches
+   * the DAO without overriding the `@final` `handle`. `null` when the environment
+   * has no `DB`: a task that cannot record still runs, and a missing binding is a
+   * deployment mistake rather than something the run-record table can explain.
    */
-  protected override createRunRecorder(): TaskRunRecorder | null {
-    const db: D1Queryable | undefined = MailMeowScheduledTask.readDatabase(this.invocationEnv);
+  protected override createRunRecorder(env: TEnv): TaskRunRecorder | null {
+    const db: D1Queryable | undefined = MailMeowScheduledTask.readDatabase(env);
     return db === undefined ? null : new BackgroundTaskRunDAO(db);
   }
 
