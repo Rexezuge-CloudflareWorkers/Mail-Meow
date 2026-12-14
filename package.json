@@ -57,7 +57,7 @@
     "eslint-plugin-sonarjs": "4.2.3",
     "eslint-plugin-unicorn": "78.0.0",
     "globals": "17.14.0",
-    "i18next": "^27.2.2",
+    "i18next": "^27.2.11",
     "jsdom": "^31.0.1",
     "prettier": "3.10.1",
     "react": "19.3.1",
