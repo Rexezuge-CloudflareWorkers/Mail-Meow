@@ -19,7 +19,7 @@
     "@rexezuge/runtime": "catalog:",
     "@rexezuge/shared": "catalog:",
     "chanfana": "3.7.0",
-    "hono": "4.13.19"
+    "hono": "5.0.1"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
